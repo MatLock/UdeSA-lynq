@@ -48,6 +48,13 @@ class SettingsTest(unittest.TestCase):
                 "PYTHON",
                 "SCALA",
                 "BASE DE DATOS",
+                "ABOGACIA",
+                "COMUNICACION",
+                "MARKETING",
+                "ECOMMERCE",
+                "CALIDAD",
+                "INGENIERIA",
+                "PETROLEO",
             ],
         )
         self.assertEqual(settings.sources, ["bumeran", "computrabajo"])

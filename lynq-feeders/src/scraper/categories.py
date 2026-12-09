@@ -49,9 +49,29 @@ KEYWORD_FALLBACK: dict[str, str] = {
 
 KNOWN_CATEGORIES = tuple(KEYWORD_FALLBACK)
 
+# Categories searched by keyword on both sites, with no Bumeran area filter: an
+# area id that does not exist would silently return no postings, while a keyword
+# search always does. The keyword is chosen so it matches how postings in that
+# field are titled ("abogado", not the configured name "ABOGACIA"). They widen the
+# feed beyond administration and technology so candidates from communication,
+# law, marketing, quality and engineering have postings to be matched against.
+KEYWORD_CATEGORIES: dict[str, str] = {
+    "ABOGACIA": "abogado",
+    "COMUNICACION": "comunicacion",
+    "MARKETING": "marketing",
+    "ECOMMERCE": "ecommerce",
+    "CALIDAD": "control de calidad",
+    "INGENIERIA": "ingeniero",
+    "PETROLEO": "petroleo",
+}
+
 
 def keyword_for(category: str) -> str:
-    return KEYWORD_FALLBACK.get(category, category.replace("_", " ").lower())
+    if category in KEYWORD_FALLBACK:
+        return KEYWORD_FALLBACK[category]
+    if category in KEYWORD_CATEGORIES:
+        return KEYWORD_CATEGORIES[category]
+    return category.replace("_", " ").lower()
 
 
 def bumeran_category(category: str) -> BumeranCategory:
