@@ -10,7 +10,7 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 
-from file_reader.resume_reader import read_resume
+from file_reader.resume_reader import UnreadableResumeError, read_resume
 from llm_client import LLMError, get_llm_client
 from response import GlobalRestResponse
 from security import CallerPrincipal
@@ -31,6 +31,10 @@ _LOG_CONTEXT = "user_id=%s"
     "/parse-resume",
     responses={
         400: {"description": "The document format is unsupported (expected PDF or DOCX)."},
+        422: {
+            "description": "The document has no readable text (for example, a scanned "
+            "or image-only PDF); the LLM is not called."
+        },
         502: {
             "description": "The resume could not be read, or the LLM request "
             "failed or returned malformed output."
@@ -58,6 +62,15 @@ async def parse_resume(
     # event loop so concurrent requests are not stalled.
     try:
         resume_text = await run_in_threadpool(read_resume, body.pre_signed_url)
+    except UnreadableResumeError as exc:
+        # Never hand the model an empty resume: it answers with the prompt's
+        # example, and that invented profile would be stored as the candidate's.
+        log.warning(
+            "message= Error when executing parse-resume, document has no readable text, "
+            + _LOG_CONTEXT,
+            user_id,
+        )
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         log.error(
             "message= Error when executing parse-resume, unsupported document, "

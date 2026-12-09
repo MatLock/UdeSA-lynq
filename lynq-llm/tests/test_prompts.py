@@ -114,6 +114,15 @@ class ResumeExtractorSkillRulesTests(unittest.TestCase):
                 self.assertIn("HACCP", prompt)
                 self.assertIn("ISO 9001", prompt)
 
+    def test_templates_forbid_copying_the_example_into_the_answer(self) -> None:
+        # An empty resume once came back as the example profile, verbatim.
+        for provider in (LLMProvider.OLLAMA, LLMProvider.BEDROCK):
+            with self.subTest(provider=provider):
+                prompt = render_resume_extractor_prompt(provider, resume_text="")
+
+                self.assertIn("NEVER copy", prompt)
+                self.assertIn("unreadable", prompt)
+
 
 class TemplatesAreModelAgnosticTests(unittest.TestCase):
     """No template may embed a model's chat special tokens.

@@ -20,6 +20,9 @@ into the JSON schema described below.
 2. Extract ONLY information that is present in the text.
    - Never invent, guess, or hallucinate data.
    - If a field is not present, use `null` for single values and `[]` for lists.
+   - The example at the end only shows the format. NEVER copy any of its data
+     (names, companies, schools, skills). If the resume text is empty or
+     unreadable, return every field as `null` or `[]`.
 
 3. Normalize all dates to the format `YYYY-MM` when a month is available,
    or `YYYY` when only the year is available.
