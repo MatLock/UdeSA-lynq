@@ -123,7 +123,21 @@ Four categories are scraped by default. The mappings were verified against both 
 
 Bumeran has no separate accounting area, so `ADMINISTRACION` and `CONTABILIDAD` share area id 1 and are narrowed by a query. Computrabajo has no category API at all, so it is searched by keyword slug — `sistemas` rather than `tecnologia`, because the latter matches maintenance technicians.
 
-A category that is not in the table falls back to a keyword derived from its name, so `FEEDER_CATEGORIES` can name one that was never mapped.
+Some categories are searched by a chosen keyword on both portals, with no Bumeran area filter (`KEYWORD_CATEGORIES` in `scraper/categories.py`). An area id that does not exist would silently return nothing, while a keyword search always returns postings. The keyword follows how postings in that field are titled:
+
+| Category       | Keyword (Bumeran query / Computrabajo slug) |
+|----------------|---------------------------------------------|
+| `ABOGACIA`     | `abogado`                                   |
+| `COMUNICACION` | `comunicacion`                              |
+| `MARKETING`    | `marketing`                                 |
+| `ECOMMERCE`    | `ecommerce`                                 |
+| `CALIDAD`      | `control de calidad` / `control-de-calidad` |
+| `INGENIERIA`   | `ingeniero`                                 |
+| `PETROLEO`     | `petroleo`                                  |
+
+They widen the feed beyond administration and technology, so candidates from communication, law, marketing, quality and engineering have postings to be matched against.
+
+A category in neither table falls back to a keyword derived from its name, so `FEEDER_CATEGORIES` can name one that was never mapped.
 
 ---
 
@@ -359,7 +373,7 @@ All configuration is via environment variables (see `set_env.sh` for defaults):
 | `LYNQ_BACKEND_URL`             | `http://localhost:8082/lynq-backend-app`           | Base URL of the service that owns the database.                |
 | `LYNQ_INTERNAL_TOKEN`          | `local-internal-token-not-a-secret`                | Shared secret for the `/internal/**` routes of lynq-app-backend **and** lynq-llm. |
 | `LYNQ_FEEDERS_SYSTEM_USER_ID`  | `00000000-0000-0000-0000-00000000feed`             | Sent as `user-id` to `lynq-llm`'s internal route; only reaches its logs. |
-| `FEEDER_CATEGORIES`                | `ADMINISTRACION,TECNOLOGIA,CONTABILIDAD,RECURSOS HUMANOS` | Categories scraped per run.                                 |
+| `FEEDER_CATEGORIES`                | see `DEFAULT_CATEGORIES` in `config.py`; production sets its own list in the Helm values | Categories scraped per run.                                 |
 | `FEEDER_SOURCES`               | `bumeran,computrabajo`                             | Portals scraped per run.                                       |
 | `FEEDER_JOBS_PER_CATEGORY`        | `10`                                               | Postings kept per category per portal, newest first.              |
 | `LYNQ_LLM_CONCURRENCY`         | `2`                                                | Concurrent skill-enhance calls.                                |

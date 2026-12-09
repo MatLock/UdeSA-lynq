@@ -6,6 +6,7 @@ import json
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from file_reader.resume_reader import UnreadableResumeError
 from llm_client import LLMError, LLMProvider
 from tests.support import anonymous_client, authenticated_client, clear_overrides
 
@@ -110,6 +111,22 @@ class ParseResumeRouterTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertFalse(response.json()["success"])
+
+    def test_returns_422_without_calling_the_llm_when_the_document_has_no_text(self) -> None:
+        # An image-only PDF once reached the model as an empty resume, and the
+        # model answered with the prompt's example profile, which was stored.
+        fake = _fake_client(generate_return=json.dumps(_RESUME_JSON))
+
+        with patch(
+            "router.resume_extractor.read_resume",
+            side_effect=UnreadableResumeError("The document has no readable text."),
+        ), patch("router.resume_extractor.get_llm_client", return_value=fake):
+            response = self.client.post(_ENDPOINT, json=_BODY, headers=_HEADERS)
+
+        self.assertEqual(response.status_code, 422)
+        self.assertFalse(response.json()["success"])
+        self.assertIn("no readable text", response.json()["reason"])
+        fake.generate.assert_not_called()
 
     def test_returns_502_when_download_fails(self) -> None:
         with patch(
