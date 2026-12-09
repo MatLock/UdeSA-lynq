@@ -65,4 +65,14 @@
 		<packageUrl regex="true">^pkg:pypi/jsonpointer@.*$</packageUrl>
 		<cpe>cpe:/a:json-pointer_project:json-pointer</cpe>
 	</suppress>
+	<suppress until="2027-03-09Z">
+		<notes><![CDATA[
+		DOMPurify 3.4.17 is bundled inside the swagger-ui webjar pulled by springdoc; no swagger-ui release
+		(up to 5.36.0) ships DOMPurify 3.5.0 yet. Swagger UI is disabled in the production profile of every
+		service (springdoc.swagger-ui.enabled: false), so the bundle is never served there. Revisit when
+		swagger-ui ships a patched DOMPurify.
+		]]></notes>
+		<packageUrl regex="true">^pkg:javascript/DOMPurify@3\.4\.17$</packageUrl>
+		<cve>CVE-2026-144292</cve>
+	</suppress>
 </suppressions>
