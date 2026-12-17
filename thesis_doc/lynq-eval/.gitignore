@@ -1,0 +1,13 @@
+# Resumes, extractions and labels: personal data, never committed.
+data/
+results/
+*.log
+__pycache__/
+
+# Apuntes personales de la tesis.
+docs/tesis/referencias_paper.md
+
+# Kept local, never committed: notes, protocol and thesis drafts (docs/), and the
+# 2026-11-27 corrections script, whose comments describe what specific resumes say.
+docs/
+scripts/corrections_2026_11_27.py
