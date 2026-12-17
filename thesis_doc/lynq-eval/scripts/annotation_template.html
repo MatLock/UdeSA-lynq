@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e2e0da;
+    --accent: #2f5bd3; --accent-ink: #ffffff; --ok: #1f7a4d; --warn: #a15c00; --chip: #eef1fb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --panel: #201f1e; --ink: #ecebe7; --muted: #a09e98; --line: #34332f;
+            --accent: #7c9bff; --accent-ink: #10131c; --ok: #5fc794; --warn: #f0b05a; --chip: #262a38; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line);
+           padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; }
+  .progress { flex: 1; min-width: 160px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .progress > div { height: 100%; background: var(--ok); width: 0; transition: width .2s; }
+  button, select { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+                   border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 6px; }
+  .card h3 { font-size: 18px; margin: 0 0 10px; }
+  .text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 52vh; overflow: auto; padding-right: 6px; }
+  .form { grid-column: 1 / -1; }
+  .step { border-top: 1px solid var(--line); padding: 12px 0; }
+  .step:first-of-type { border-top: 0; padding-top: 0; }
+  .step-title { font-weight: 600; margin-bottom: 6px; }
+  .hint { color: var(--muted); font-size: 13px; }
+  textarea, input[type=text] { width: 100%; font: inherit; color: var(--ink); background: var(--bg);
+                               border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  textarea { min-height: 120px; }
+  table.reqs { border-collapse: collapse; width: 100%; }
+  table.reqs td, table.reqs th { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: left; }
+  table.reqs th { font-size: 13px; color: var(--muted); font-weight: 500; }
+  table.reqs td.c { text-align: center; width: 120px; }
+  input[type=checkbox] { width: 18px; height: 18px; }
+  .scale { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  @media (max-width: 700px) { .scale { grid-template-columns: repeat(2, 1fr); } }
+  .scale button { text-align: left; padding: 10px; }
+  .scale button b { font-size: 20px; display: block; }
+  .scale button.on, .yesno button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .yesno { display: flex; gap: 8px; flex-wrap: wrap; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .nav { display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; padding-top: 12px; }
+  details.rubric { grid-column: 1 / -1; }
+  details.rubric summary { cursor: pointer; font-weight: 600; }
+  .chip { display: inline-block; background: var(--chip); border-radius: 999px; padding: 1px 10px; font-size: 13px; }
+  .locked { color: var(--muted); font-style: italic; }
+</style>
+</head>
+<body>
+<header>
+  <h1>__TITLE__</h1>
+  <span id="counter" class="chip"></span>
+  <div class="progress" aria-label="Progreso"><div id="bar"></div></div>
+  <select id="jump" aria-label="Ir al par"></select>
+  <button id="download" class="primary">Descargar mis notas</button>
+  <label class="chip" style="cursor:pointer">Cargar notas <input id="upload" type="file" accept=".csv" hidden></label>
+</header>
+
+<main>
+  <details class="rubric card">
+    <summary>Recordatorio de la escala (tocá para ver)</summary>
+    <p><b>3 Alto:</b> cubre todos o casi todos los requisitos centrales (directo o con un equivalente claro).<br>
+       <b>2 Parcial:</b> cubre la mayoría, pero le falta al menos uno importante.<br>
+       <b>1 Bajo:</b> cubre algo suelto; le falta lo central. Mismo rubro, otro rol.<br>
+       <b>0 Nulo:</b> otro perfil.</p>
+    <p><b>Requisitos centrales (3 a 7):</b> salen de la sección de requisitos del aviso · el n.º 1 es el que define el puesto ·
+       solo lo que el aviso pide por escrito · “X y/o Y” es uno, “X, Y y Z” son tres · nunca habilidades blandas ·
+       lo que el aviso aparta como “se valorará” o “plus” no va.<br>
+       <b>Si pasás de 7:</b> quedate con lo más específico · juntá fundamentos que van juntos (“HTML y CSS”) ·
+       la experiencia de contexto (rubro, tipo de empresa) va en entrevista.</p>
+    <p><b>Coherencia:</b> nota 0–1 pero lo entrevistarías → revisá si falta un requisito en la lista.</p>
+    <p><b>Tope:</b> si falta el requisito n.º 1 (el que define el puesto), máximo 1.<br>
+       <b>Equivalente:</b> cuenta si lo cubriría con semanas de adaptación, no meses (RabbitMQ por Kafka, Bejerman por Tango).<br>
+       <b>En la nota NO cuentan:</b> años, seniority, ubicación, salario, diseño del CV. Eso va en “¿Lo entrevistarías?”.<br>
+       <b>Si dudás entre dos notas:</b> poné la más baja y marcá “Dudé”.</p>
+  </details>
+
+  <section class="card">
+    <h2 id="job-code"></h2>
+    <h3 id="job-title"></h3>
+    <div id="job-text" class="text"></div>
+  </section>
+
+  <section class="card">
+    <h2 id="cv-code"></h2>
+    <div id="cv-locked" class="locked">El CV aparece cuando cargues los requisitos centrales del aviso (paso 1).</div>
+    <div id="cv-text" class="text"></div>
+  </section>
+
+  <section class="card form">
+    <div class="step">
+      <div class="step-title">1. Requisitos centrales del aviso <span class="hint" id="reqs-hint">— uno por línea, entre 3 y 7. Se escriben una sola vez por aviso, antes de leer los CVs.</span></div>
+      <ul class="hint" id="reqs-guide" style="margin:0 0 8px 18px;padding:0">
+        <li><b>Armala desde la sección “Requisitos” (o “Qué buscamos”) del aviso</b>, no de lo que sabés del rol.
+            Si el aviso pone todo bajo “Qué valoramos”, esa sección cuenta como requisitos.</li>
+        <li><b>El primero, el que define el puesto</b> (Java en un Backend Java).</li>
+        <li>Solo lo que el aviso pide por escrito; lo que aparta como “se valorará” o “plus” no va.</li>
+        <li>“Spring Boot y/o Quarkus” es <b>un</b> requisito; “Python, SQL y Power BI” son <b>tres</b>.</li>
+        <li>Nada de habilidades blandas (responsabilidad, trabajo en equipo, comunicación…).</li>
+      </ul>
+      <div></div>
+      <textarea id="reqs" placeholder="Java&#10;Spring Boot&#10;Bases SQL&#10;..."></textarea>
+      <div id="reqs-warn" class="hint"></div>
+    </div>
+    <div class="step">
+      <div class="step-title">2. ¿Qué requisitos cubre este CV?</div>
+      <table class="reqs"><thead><tr><th>Requisito</th><th class="c">Lo cubre</th><th class="c">Solo por equivalente</th></tr></thead>
+        <tbody id="req-rows"></tbody></table>
+    </div>
+    <div class="step">
+      <div class="step-title">3. Nota de match</div>
+      <div class="scale" id="scale">
+        <button data-v="0"><b>0</b>Nulo — otro perfil</button>
+        <button data-v="1"><b>1</b>Bajo — algo suelto</button>
+        <button data-v="2"><b>2</b>Parcial — falta uno importante</button>
+        <button data-v="3"><b>3</b>Alto — cubre lo central</button>
+      </div>
+      <div id="cap-warn" class="hint"></div>
+    </div>
+    <div class="step">
+      <div class="step-title">4. ¿Lo entrevistarías para este puesto? <span class="hint">— acá sí cuenta todo: seniority, experiencia, ubicación.</span></div>
+      <div class="yesno" id="interview">
+        <button data-v="si">Sí</button><button data-v="no">No</button>
+      </div>
+    </div>
+    <div class="step">
+      <label><input type="checkbox" id="doubt"> Dudé entre dos notas (puse la más baja)</label>
+      <input type="text" id="note" placeholder="Nota opcional, una línea" style="margin-top:8px">
+    </div>
+    <div class="nav">
+      <button id="prev">← Anterior</button>
+      <span id="status" class="hint"></span>
+      <button id="next" class="primary">Guardar y seguir →</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const SHEET = __SHEET__;
+const PAIRS = __PAIRS__;
+const KEY = "lynq-annotation:" + SHEET;
+// Personal traits the rubric keeps out of the central requirements (v0.2). Experience such
+// as "liderar equipos" is not listed: it can be checked against a resume.
+const SOFT = /responsabilidad|proactiv|trabajo en equipo|comunicaci[oó]n (efectiva|oral|escrita|interpersonal)|habilidades (de comunicaci|blandas|interpersonales)|comunicativ|organizad[oa]|atenci[oó]n al detalle|compromis|actitud|empat|flexibil|adaptab|discreci|puntual|resiliencia|creativ|orientaci[oó]n a (resultados|objetivos|clientes?|logros?)/i;
+
+let state = { index: 0, reqs: {}, answers: {} };
+try { const saved = JSON.parse(localStorage.getItem(KEY) || "null"); if (saved) state = saved; } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+const $ = (id) => document.getElementById(id);
+const jobs = {};
+PAIRS.forEach((p) => { if (p.aviso_titulo) jobs[p.aviso] = { title: p.aviso_titulo, text: p.aviso_descripcion }; });
+// Lists written by the first annotator: the second one marks coverage against them and cannot edit them.
+const FIXED = {};
+PAIRS.forEach((p) => { if (p.requisitos_fijos) FIXED[p.aviso] = p.requisitos_fijos; });
+Object.assign(state.reqs, FIXED);
+
+const reqList = (job) => (state.reqs[job] || "").split("\n").map((s) => s.trim()).filter(Boolean);
+const answer = (pid) => (state.answers[pid] ||= { covered: [], equivalent: [], match: null, interview: null, doubt: false, note: "" });
+const done = (pid) => { const a = state.answers[pid]; return a && a.match !== null && a.interview !== null; };
+
+function render() {
+  const p = PAIRS[state.index], job = jobs[p.aviso], a = answer(p.pair_id), reqs = reqList(p.aviso);
+  $("job-code").textContent = "Aviso " + p.aviso;
+  $("job-title").textContent = job.title;
+  $("job-text").textContent = job.text;
+  $("cv-code").textContent = "CV " + p.cv + " · par " + p.pair_id;
+  const fixed = p.aviso in FIXED;
+  $("reqs").value = state.reqs[p.aviso] || "";
+  $("reqs").readOnly = fixed;
+  $("reqs-guide").style.display = fixed ? "none" : "";
+  $("reqs-hint").textContent = fixed
+    ? "— lista fija: la armó el primer anotador y no se modifica. Marcá contra ella qué cubre el CV."
+    : "— uno por línea, entre 3 y 7. Se escriben una sola vez por aviso, antes de leer los CVs.";
+  const ready = fixed ? reqs.length > 0 : reqs.length >= 3 && reqs.length <= 7;
+  const soft = fixed ? [] : reqs.filter((r) => SOFT.test(r));
+  $("reqs-warn").innerHTML = reqs.length === 0 ? "" : ready ? reqs.length + " requisitos."
+    : reqs.length > 7 ? `<span class="warn">Son ${reqs.length}: dejá como máximo 7. Priorizá lo más específico del puesto, juntá fundamentos que van juntos (“HTML y CSS”) y sacá la experiencia de contexto (rubro, tipo de empresa). El CV aparece cuando estén entre 3 y 7.</span>`
+    : '<span class="warn">Poné al menos 3.</span>';
+  if (soft.length) $("reqs-warn").innerHTML += ` <span class="warn">Parecen habilidades blandas, sacalas: ${soft.join(", ").replace(/[&<>]/g, "")}.</span>`;
+  $("cv-locked").style.display = ready ? "none" : "block";
+  $("cv-text").style.display = ready ? "block" : "none";
+  $("cv-text").textContent = p.cv_texto;
+
+  $("req-rows").innerHTML = "";
+  reqs.forEach((r, i) => {
+    const n = i + 1, tr = document.createElement("tr");
+    tr.innerHTML = `<td>${n}. ${r.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}</td>
+      <td class="c"><input type="checkbox" data-k="covered" data-n="${n}" ${a.covered.includes(n) ? "checked" : ""} ${ready ? "" : "disabled"}></td>
+      <td class="c"><input type="checkbox" data-k="equivalent" data-n="${n}" ${a.equivalent.includes(n) ? "checked" : ""} ${ready ? "" : "disabled"}></td>`;
+    $("req-rows").appendChild(tr);
+  });
+  document.querySelectorAll("#scale button").forEach((b) => { b.classList.toggle("on", String(a.match) === b.dataset.v); b.disabled = !ready; });
+  document.querySelectorAll("#interview button").forEach((b) => { b.classList.toggle("on", a.interview === b.dataset.v); b.disabled = !ready; });
+  $("cap-warn").innerHTML = a.match > 1 && reqs.length && !a.covered.includes(1)
+    ? '<span class="warn">Ojo: si el requisito 1 es el que define el rol y no lo cubre, el máximo es 1.</span>'
+    : a.match !== null && a.match <= 1 && a.interview === "si"
+    ? (fixed
+      ? '<span class="warn">Nota baja pero lo entrevistarías: la lista es fija, así que la nota va contra ella. Si te parece que le falta un requisito, anotalo en “Nota”.</span>'
+      : '<span class="warn">Nota baja pero lo entrevistarías: ¿falta en la lista un requisito que este CV sí cubre? Si es así, corregí la lista (paso 1), no la nota.</span>') : "";
+  $("doubt").checked = a.doubt; $("note").value = a.note;
+  $("prev").disabled = state.index === 0;
+  $("next").disabled = !done(p.pair_id);
+  $("next").textContent = state.index === PAIRS.length - 1 ? "Guardar (último par)" : "Guardar y seguir →";
+  const total = PAIRS.filter((x) => done(x.pair_id)).length;
+  $("counter").textContent = `Par ${state.index + 1} de ${PAIRS.length} · completos ${total}`;
+  $("bar").style.width = (100 * total / PAIRS.length) + "%";
+  $("status").textContent = done(p.pair_id) ? "Guardado ✓" : "Falta la nota y la respuesta de entrevista.";
+  $("jump").innerHTML = PAIRS.map((x, i) => `<option value="${i}" ${i === state.index ? "selected" : ""}>${done(x.pair_id) ? "✓" : "·"} ${i + 1}. Aviso ${x.aviso} – CV ${x.cv}</option>`).join("");
+  save();
+}
+
+$("reqs").addEventListener("input", (e) => { state.reqs[PAIRS[state.index].aviso] = e.target.value; save(); });
+$("reqs").addEventListener("change", render);
+$("req-rows").addEventListener("change", (e) => {
+  const a = answer(PAIRS[state.index].pair_id), k = e.target.dataset.k, n = Number(e.target.dataset.n);
+  a[k] = e.target.checked ? [...new Set([...a[k], n])].sort((x, y) => x - y) : a[k].filter((x) => x !== n);
+  if (k === "equivalent" && e.target.checked && !a.covered.includes(n)) a.covered = [...a.covered, n].sort((x, y) => x - y);
+  if (k === "covered" && !e.target.checked) a.equivalent = a.equivalent.filter((x) => x !== n);
+  render();
+});
+$("scale").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; answer(PAIRS[state.index].pair_id).match = Number(b.dataset.v); render(); });
+$("interview").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; answer(PAIRS[state.index].pair_id).interview = b.dataset.v; render(); });
+$("doubt").addEventListener("change", (e) => { answer(PAIRS[state.index].pair_id).doubt = e.target.checked; save(); });
+$("note").addEventListener("input", (e) => { answer(PAIRS[state.index].pair_id).note = e.target.value; save(); });
+$("prev").addEventListener("click", () => { state.index--; render(); window.scrollTo(0, 0); });
+$("next").addEventListener("click", () => {
+  if (state.index < PAIRS.length - 1) { state.index++; render(); window.scrollTo(0, 0); }
+  else { $("status").textContent = "¡Terminaste! Tocá “Descargar mis notas”."; }
+});
+$("jump").addEventListener("change", (e) => { state.index = Number(e.target.value); render(); });
+
+const COLUMNS = ["pair_id", "aviso", "requisitos_centrales", "cv", "match", "cubiertos", "por_equivalente", "entrevista", "duda", "nota"];
+const csvCell = (v) => { const s = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+
+$("download").addEventListener("click", () => {
+  const rows = PAIRS.map((p) => {
+    const a = state.answers[p.pair_id] || {};
+    return [p.pair_id, p.aviso, state.reqs[p.aviso] || "", p.cv, a.match ?? "", (a.covered || []).join(","),
+            (a.equivalent || []).join(","), a.interview || "", a.doubt ? "si" : "no", a.note || ""].map(csvCell).join(",");
+  });
+  const blob = new Blob(["﻿" + [COLUMNS.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "notas_" + SHEET + ".csv";
+  link.click();
+});
+
+function parseCsv(text) {
+  const rows = []; let row = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c; }
+    else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+    else if (c !== "\r") cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+$("upload").addEventListener("change", async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  const [head, ...rows] = parseCsv((await file.text()).replace(/^﻿/, ""));
+  const col = (name) => head.indexOf(name);
+  const nums = (s) => (s || "").split(",").map(Number).filter((n) => n > 0);
+  rows.forEach((r) => {
+    const pid = r[col("pair_id")]; if (!PAIRS.some((p) => p.pair_id === pid)) return;
+    if (r[col("requisitos_centrales")] && !(r[col("aviso")] in FIXED)) state.reqs[r[col("aviso")]] = r[col("requisitos_centrales")];
+    state.answers[pid] = { covered: nums(r[col("cubiertos")]), equivalent: nums(r[col("por_equivalente")]),
+      match: r[col("match")] === "" ? null : Number(r[col("match")]), interview: r[col("entrevista")] || null,
+      doubt: r[col("duda")] === "si", note: r[col("nota")] || "" };
+  });
+  render();
+  $("status").textContent = "Notas cargadas desde " + file.name + ".";
+});
+
+render();
+</script>
+</body>
+</html>
