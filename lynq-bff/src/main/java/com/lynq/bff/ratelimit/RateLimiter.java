@@ -27,8 +27,8 @@ public class RateLimiter {
         .build();
   }
 
-  public ConsumptionProbe tryConsume(RateLimitTier tier, String userId) {
-    return buckets.get(tier.name() + ":" + userId, key -> newBucket(tier))
+  public ConsumptionProbe tryConsume(RateLimitTier tier, String caller) {
+    return buckets.get(tier.name() + ":" + caller, key -> newBucket(tier))
         .tryConsumeAndReturnRemaining(1);
   }
 

@@ -41,13 +41,13 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     }
 
     RateLimitTier tier = rateLimited.value();
-    String userId = authenticatedUserId();
-    ConsumptionProbe probe = rateLimiter.tryConsume(tier, userId);
+    String caller = tier == RateLimitTier.LOGIN ? ClientIp.of(request) : authenticatedUserId();
+    ConsumptionProbe probe = rateLimiter.tryConsume(tier, caller);
 
     if (!probe.isConsumed()) {
       long retryAfterSeconds = retryAfterSeconds(probe);
-      log.warn("message= Rate limit exceeded, user_id={}, tier={}, path={}, retry_after={}",
-          userId, tier, request.getServletPath(), retryAfterSeconds);
+      log.warn("message= Rate limit exceeded, caller={}, tier={}, path={}, retry_after={}",
+          caller, tier, request.getServletPath(), retryAfterSeconds);
       meterRegistry.counter(REJECTED_METRIC, "tier", tier.name()).increment();
       throw new TooManyRequestsException(
           String.format(RATE_LIMIT_EXCEEDED, retryAfterSeconds), retryAfterSeconds);

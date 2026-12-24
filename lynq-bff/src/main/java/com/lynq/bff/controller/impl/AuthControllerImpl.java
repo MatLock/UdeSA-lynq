@@ -11,6 +11,8 @@ import com.lynq.bff.client.response.CheckUsernameResponse;
 import com.lynq.bff.controller.AuthController;
 import com.lynq.bff.controller.response.GlobalRestResponse;
 import com.lynq.bff.exceptions.UnauthorizedException;
+import com.lynq.bff.ratelimit.RateLimitTier;
+import com.lynq.bff.ratelimit.RateLimited;
 import com.lynq.bff.security.RefreshTokenCookie;
 import com.lynq.bff.service.AuthService;
 import org.springframework.http.HttpHeaders;
@@ -55,6 +57,7 @@ public class AuthControllerImpl implements AuthController {
 
   @Override
   @PostMapping("/login/username")
+  @RateLimited(RateLimitTier.LOGIN)
   public ResponseEntity<GlobalRestResponse<AuthUserResponse>> loginByUsername(
       @RequestBody UsernameLoginRequest request,
       @RequestParam(defaultValue = "false") boolean remember,
@@ -66,6 +69,7 @@ public class AuthControllerImpl implements AuthController {
 
   @Override
   @PostMapping("/login/email")
+  @RateLimited(RateLimitTier.LOGIN)
   public ResponseEntity<GlobalRestResponse<AuthUserResponse>> loginByEmail(
       @RequestBody EmailLoginRequest request,
       @RequestParam(defaultValue = "false") boolean remember,
@@ -93,7 +97,12 @@ public class AuthControllerImpl implements AuthController {
 
   @Override
   @PostMapping("/logout")
-  public ResponseEntity<Void> logout() {
+  public ResponseEntity<Void> logout(
+      @CookieValue(name = RefreshTokenCookie.NAME, required = false) String refreshToken,
+      @RequestHeader(name = AUTHORIZATION_HEADER, required = false) String authorization,
+      @RequestHeader(REQUEST_UUID_HEADER) String requestUuid) {
+    authService.logout(refreshToken, withoutBearerPrefix(authorization), requestUuid);
+
     return ResponseEntity
         .status(HttpStatus.NO_CONTENT)
         .header(HttpHeaders.SET_COOKIE, refreshTokenCookie.clear().toString())
@@ -134,6 +143,12 @@ public class AuthControllerImpl implements AuthController {
     return ResponseEntity
         .status(HttpStatus.OK)
         .body(new GlobalRestResponse<>(true, checked));
+  }
+
+  private static String withoutBearerPrefix(String authorization) {
+    return authorization != null && authorization.startsWith(BEARER_PREFIX)
+        ? authorization.substring(BEARER_PREFIX.length())
+        : authorization;
   }
 
   private ResponseEntity<GlobalRestResponse<AuthUserResponse>> withRefreshCookie(

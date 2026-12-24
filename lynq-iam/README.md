@@ -36,7 +36,7 @@ It has no public route of its own. The browser's auth calls arrive relayed by `l
 | Framework         | Spring Boot 4.0.6 (Web, Data JPA, Data Redis, Security, Actuator, AOP) |
 | Web server        | Jetty (Tomcat excluded)                                               |
 | Persistence       | MySQL 9, Hibernate / Spring Data JPA, Liquibase migrations            |
-| Cache / sessions  | Redis 7 (refresh-token store)                                         |
+| Cache / sessions  | Redis 7 (refresh tokens, revoked access tokens)                               |
 | Security          | JJWT 0.13 (HMAC-SHA signed access tokens), Argon2id password hashing  |
 | Validation        | Hibernate Validator, Bean Validation (Jakarta)                        |
 | Docs              | springdoc-openapi (Swagger UI)                                        |
@@ -193,6 +193,13 @@ sequenceDiagram
     end
 ```
 
+#### Account lock
+
+Each login attempt increments `login-attempts:{userId}` in Redis and a successful one deletes it. After 5
+failures in a row (`lynq.security.login.max-attempts`) the account answers 429 with `Retry-After` for 15
+minutes (`lynq.security.login.lock-minutes`), even with the right password. Attempts made while locked do
+not extend the lock, and open sessions keep working.
+
 #### Password hashing
 
 New passwords are hashed with Argon2id. Hashes stored before that are BCrypt: they still verify, and the
@@ -239,7 +246,15 @@ sequenceDiagram
     end
 ```
 
-> Note: the existing refresh token is **not** rotated — it remains valid until its 30-day Redis TTL expires.
+> Note: the existing refresh token is **not** rotated — it remains valid until its 30-day Redis TTL expires or the session is logged out.
+
+### 4. Logout
+
+`POST /auth/logout` takes `{refreshToken, accessToken}`, both optional. It deletes `refresh:{refreshToken}`
+and stores the access token id (`jti`) under `revoked-access:{jti}` until that token would have expired.
+`/auth/validate`, `/auth/user-info` and `/auth/update-password` reject a revoked token, and since every
+backend resolves its caller through `/auth/user-info`, it stops working across the platform. Only that
+session ends: the ones on other devices keep their own tokens.
 
 ---
 
@@ -254,6 +269,7 @@ All requests must include the `lynq-request-uuid` header.
 | POST   | `/auth/login/username`        | —                    | Login by username + password.                |
 | POST   | `/auth/login/email`           | —                    | Login by email + password.                   |
 | POST   | `/auth/refresh`               | Bearer refresh token | Issue a new 15-min access token.             |
+| POST   | `/auth/logout`                | Tokens in the body   | Delete the refresh token and revoke the access token. |
 | GET    | `/auth/validate`              | Bearer access token  | Returns `true` if the access token is valid. |
 | PATCH  | `/auth/update-password`       | Bearer access token  | Rotate password, return fresh tokens.        |
 | GET    | `/auth/user-info`              | Bearer access token  | Return user identity (id, username, email) and roles extracted from the access token. |
@@ -510,7 +526,7 @@ Activate the production profile by setting `SPRING_PROFILES_ACTIVE=production`.
 
 **Token configuration** (in `application.yaml` under `lynq.security.jwt`):
 
-- `secret` — HMAC signing key for access tokens.
+- `secret` — HMAC signing key for access tokens. Tokens are always HS256; any other `alg`, `none` included, is rejected.
 - `access-token-expiration-minutes` — default `15`.
 - `refresh-token-expiration-days` — default `30` (also enforced as the Redis TTL).
 

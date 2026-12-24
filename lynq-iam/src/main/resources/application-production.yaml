@@ -36,6 +36,9 @@ spring:
 
 lynq:
   security:
+    login:
+      max-attempts: ${LOGIN_MAX_ATTEMPTS:5}
+      lock-minutes: ${LOGIN_LOCK_MINUTES:15}
     jwt:
       secret: ${JWT_SECRET}
       access-token-expiration-minutes: ${JWT_ACCESS_TOKEN_EXPIRATION_MINUTES}

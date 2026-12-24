@@ -148,12 +148,14 @@ class AuthControllerImplTest {
   void answersALogoutWithNoContentAndAnExpiredCookie() {
     when(refreshTokenCookie.clear()).thenReturn(CLEARED_COOKIE);
 
-    ResponseEntity<Void> response = authController.logout();
+    ResponseEntity<Void> response =
+        authController.logout(REFRESH_TOKEN, AUTHORIZATION, REQUEST_UUID);
 
     assertThat(response.getStatusCode(), is(HttpStatus.NO_CONTENT));
     assertThat(response.getBody(), is(nullValue()));
     assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE),
         is(CLEARED_COOKIE.toString()));
+    verify(authService).logout(REFRESH_TOKEN, "access-token", REQUEST_UUID);
   }
 
   @Test

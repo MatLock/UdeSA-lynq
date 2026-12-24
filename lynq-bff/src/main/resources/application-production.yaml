@@ -58,6 +58,9 @@ lynq:
       heavy:
         per-minute: ${LYNQ_RATE_LIMIT_HEAVY_PER_MINUTE:10}
         per-day: ${LYNQ_RATE_LIMIT_HEAVY_PER_DAY:200}
+      login:
+        per-minute: ${LYNQ_RATE_LIMIT_LOGIN_PER_MINUTE:10}
+        per-day: ${LYNQ_RATE_LIMIT_LOGIN_PER_DAY:300}
 
 server:
   port: 8080

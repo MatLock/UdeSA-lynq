@@ -3,6 +3,7 @@ package com.lynq.iam.controller.handler;
 import com.lynq.iam.controller.response.ErrorRestResponse;
 import com.lynq.iam.exceptions.ForbiddenException;
 import com.lynq.iam.exceptions.InvalidPasswordException;
+import com.lynq.iam.exceptions.TooManyLoginAttemptsException;
 import com.lynq.iam.exceptions.UserNotFoundException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -38,6 +39,14 @@ public class ControllerExceptionHandler extends ResponseEntityExceptionHandler {
     log.error("message= Invalid password", ex);
     return ResponseEntity
         .status(HttpStatus.FORBIDDEN)
+        .body(new ErrorRestResponse<>(null, ex.getMessage()));
+  }
+
+  @ExceptionHandler(TooManyLoginAttemptsException.class)
+  public ResponseEntity<ErrorRestResponse<Void>> handleTooManyLoginAttempts(TooManyLoginAttemptsException ex) {
+    return ResponseEntity
+        .status(HttpStatus.TOO_MANY_REQUESTS)
+        .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
         .body(new ErrorRestResponse<>(null, ex.getMessage()));
   }
 

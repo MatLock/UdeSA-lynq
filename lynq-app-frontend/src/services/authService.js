@@ -293,13 +293,23 @@ const check_email = async (email, requestUuid = requestUuidUtil.newRequestUuid()
   return payload?.data;
 }
 
-const end_session = async (requestUuid = requestUuidUtil.newRequestUuid()) => {
+/**
+ * End the session server-side.
+ *
+ * Calls POST /auth/logout, which clears the HttpOnly `lynq_refresh` cookie and
+ * revokes both tokens, so a copy of either stops working. Best-effort: it never
+ * throws, because the local session is dropped regardless.
+ *
+ * @param {string} [accessToken] - The session's access token, to be revoked.
+ */
+const end_session = async (accessToken, requestUuid = requestUuidUtil.newRequestUuid()) => {
   try {
     await fetch(apiBaseUrl.url('/auth/logout'), {
       method: 'POST',
       credentials: 'include',
       headers: {
         'lynq-request-uuid': requestUuid,
+        ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
       },
     });
   } catch {

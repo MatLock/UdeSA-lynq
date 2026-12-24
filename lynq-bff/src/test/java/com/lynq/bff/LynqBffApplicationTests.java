@@ -662,7 +662,7 @@ class LynqBffApplicationTests extends AbstractE2ETest {
   }
 
   @Test
-  void expiresTheRefreshCookieOnLogoutWithoutCallingLynqIam() throws Exception {
+  void expiresTheRefreshCookieOnLogoutWithoutCallingLynqIamWhenThereAreNoTokens() throws Exception {
     HttpResponse<String> response =
         sendAnonymous("POST", CONTEXT_PATH + "/auth/logout", null);
 
@@ -672,6 +672,85 @@ class LynqBffApplicationTests extends AbstractE2ETest {
     assertThat(cookie, containsString("Max-Age=0"));
     assertThat(cookie, containsString("Path=" + CONTEXT_PATH + "/auth"));
     lynqIamMock.verify(request(), VerificationTimes.exactly(0));
+  }
+
+  @Test
+  void limitsTheLoginsPerClientAddressEvenIfTheCallerForgesTheForwardedHeader() throws Exception {
+    lynqIamMock.when(request().withMethod("POST").withPath("/auth/login/email"))
+        .respond(response().withStatusCode(200)
+            .withContentType(MediaType.APPLICATION_JSON)
+            .withBody(SESSION_BODY));
+
+    for (int attempt = 0; attempt < 10; attempt++) {
+      assertThat(loginFrom("10.0.0." + attempt + ", 203.0.113.7").statusCode(), is(200));
+    }
+    HttpResponse<String> rejected = loginFrom("10.0.0.99, 203.0.113.7");
+
+    assertThat(rejected.statusCode(), is(429));
+    assertThat(rejected.headers().firstValue("Retry-After").isPresent(), is(true));
+    assertThat(loginFrom("203.0.113.8").statusCode(), is(200));
+  }
+
+  @Test
+  void relaysTheAccountLockOfLynqIam() throws Exception {
+    lynqIamMock.when(request().withMethod("POST").withPath("/auth/login/email"))
+        .respond(response().withStatusCode(429)
+            .withHeader("Retry-After", "840")
+            .withContentType(MediaType.APPLICATION_JSON)
+            .withBody("{\"success\": false, \"reason\": \"locked\"}"));
+
+    HttpResponse<String> response = loginFrom("203.0.113.9");
+
+    assertThat(response.statusCode(), is(429));
+    assertThat(response.headers().firstValue("Retry-After").orElseThrow(), is("840"));
+    assertThat(response.body(), containsString("locked"));
+  }
+
+  private HttpResponse<String> loginFrom(String forwardedFor) throws Exception {
+    return httpClient.send(HttpRequest.newBuilder()
+        .uri(URI.create(baseUrl() + CONTEXT_PATH + "/auth/login/email"))
+        .header("X-Forwarded-For", forwardedFor)
+        .header(REQUEST_UUID_HEADER, REQUEST_UUID)
+        .header(CONTENT_TYPE_HEADER, APPLICATION_JSON)
+        .POST(HttpRequest.BodyPublishers.ofString(LOGIN_BODY))
+        .build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void relaysTheTokensToLynqIamOnLogout() throws Exception {
+    lynqIamMock.when(request().withMethod("POST").withPath("/auth/logout"))
+        .respond(response().withStatusCode(204));
+
+    HttpResponse<String> response = logoutWithTokens();
+
+    assertThat(response.statusCode(), is(204));
+    assertThat(response.headers().firstValue(SET_COOKIE_HEADER).orElseThrow(),
+        containsString("Max-Age=0"));
+    lynqIamMock.verify(request().withMethod("POST").withPath("/auth/logout").withBody(json(
+        "{\"refreshToken\": \"" + OPAQUE_REFRESH_TOKEN + "\", \"accessToken\": \"expired-token\"}")),
+        VerificationTimes.once());
+  }
+
+  @Test
+  void expiresTheRefreshCookieOnLogoutEvenWhenLynqIamFails() throws Exception {
+    lynqIamMock.when(request().withMethod("POST").withPath("/auth/logout"))
+        .respond(response().withStatusCode(500));
+
+    HttpResponse<String> response = logoutWithTokens();
+
+    assertThat(response.statusCode(), is(204));
+    assertThat(response.headers().firstValue(SET_COOKIE_HEADER).orElseThrow(),
+        containsString("Max-Age=0"));
+  }
+
+  private HttpResponse<String> logoutWithTokens() throws Exception {
+    return httpClient.send(HttpRequest.newBuilder()
+        .uri(URI.create(baseUrl() + CONTEXT_PATH + "/auth/logout"))
+        .header(COOKIE_HEADER, "lynq_refresh=" + OPAQUE_REFRESH_TOKEN)
+        .header(AUTHORIZATION_HEADER, "Bearer expired-token")
+        .header(REQUEST_UUID_HEADER, REQUEST_UUID)
+        .POST(HttpRequest.BodyPublishers.noBody())
+        .build(), HttpResponse.BodyHandlers.ofString());
   }
 
   @Test

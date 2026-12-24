@@ -88,6 +88,7 @@ const es = {
       identifierRequired: 'Ingresá tu usuario o email',
       passwordRequired: 'Ingresá tu contraseña',
       loginFailed: 'Ocurrió un error al iniciar sesión',
+      tooManyAttempts: 'Demasiados intentos. Esperá unos minutos y volvé a probar',
       registerFailed: 'Ocurrió un error al registrarse',
     },
   },

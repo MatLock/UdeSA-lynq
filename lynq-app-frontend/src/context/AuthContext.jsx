@@ -236,10 +236,11 @@ const AuthProvider = ({ children }) => {
   }, [syncProfileImageCache])
 
   const logout = useCallback(() => {
+    const accessToken = sessionRef.current?.accessToken
     clearStoredSession()
     refreshPromiseRef.current = null
     setSession(null)
-    void authService.end_session()
+    void authService.end_session(accessToken)
   }, [])
 
   // Mint a fresh access token from the refresh cookie, keep it in memory, and

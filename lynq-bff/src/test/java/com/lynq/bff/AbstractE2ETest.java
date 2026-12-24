@@ -98,7 +98,7 @@ public abstract class AbstractE2ETest {
         .claim("roles", roles)
         .issuedAt(Date.from(Instant.now().minus(1, ChronoUnit.MINUTES)))
         .expiration(Date.from(expiration))
-        .signWith(key)
+        .signWith(key, Jwts.SIG.HS256)
         .compact();
   }
 }

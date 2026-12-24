@@ -88,6 +88,7 @@ const en = {
       identifierRequired: 'Enter your username or email',
       passwordRequired: 'Enter your password',
       loginFailed: 'An error occurred while logging in',
+      tooManyAttempts: 'Too many attempts. Wait a few minutes and try again',
       registerFailed: 'An error occurred while signing up',
     },
   },

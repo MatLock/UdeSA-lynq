@@ -10,6 +10,9 @@ import java.time.Duration;
 @Service
 public class RedisService {
 
+  private static final String REFRESH_KEY_PREFIX = "refresh:";
+  private static final String REVOKED_ACCESS_KEY_PREFIX = "revoked-access:";
+
   private final RedisTemplate<String, String> redisTemplate;
   private final long refreshTokenExpirationDays;
 
@@ -24,13 +27,28 @@ public class RedisService {
   @AuditLog
   public void saveRefreshTokenForUser(String userId, String refreshToken) {
     redisTemplate.opsForValue().set(
-        "refresh:" + refreshToken,
+        REFRESH_KEY_PREFIX + refreshToken,
         userId,
         Duration.ofDays(refreshTokenExpirationDays)
     );
   }
 
   public String findUserIdByRefreshToken(String refreshToken) {
-    return redisTemplate.opsForValue().get("refresh:" + refreshToken);
+    return redisTemplate.opsForValue().get(REFRESH_KEY_PREFIX + refreshToken);
+  }
+
+  @AuditLog
+  public void deleteRefreshToken(String refreshToken) {
+    redisTemplate.delete(REFRESH_KEY_PREFIX + refreshToken);
+  }
+
+  // Kept only until the token would have expired anyway, so the list cleans itself.
+  @AuditLog
+  public void revokeAccessToken(String tokenId, Duration remainingLifetime) {
+    redisTemplate.opsForValue().set(REVOKED_ACCESS_KEY_PREFIX + tokenId, "", remainingLifetime);
+  }
+
+  public boolean isAccessTokenRevoked(String tokenId) {
+    return Boolean.TRUE.equals(redisTemplate.hasKey(REVOKED_ACCESS_KEY_PREFIX + tokenId));
   }
 }

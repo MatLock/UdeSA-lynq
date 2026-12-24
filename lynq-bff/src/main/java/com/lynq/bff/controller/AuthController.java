@@ -70,9 +70,13 @@ public interface AuthController {
   @Operation(
       summary = "Log out",
       description = "Expires the HttpOnly lynq_refresh cookie, which the browser cannot remove on "
-          + "its own.")
+          + "its own, and has lynq-iam delete the refresh token it held and revoke the access token "
+          + "in the Authorization header. Both are optional.")
   @ApiResponses(@ApiResponse(responseCode = "204", description = "The cookie is cleared."))
-  ResponseEntity<Void> logout();
+  ResponseEntity<Void> logout(
+      @Parameter(hidden = true) String refreshToken,
+      @Parameter(hidden = true) String authorization,
+      @Parameter(hidden = true) String requestUuid);
 
   @Operation(summary = "Change the authenticated user's password")
   @ApiResponses(@ApiResponse(responseCode = "401", description = "The access token is invalid or "

@@ -281,7 +281,7 @@
                 "logout"
               ]
             },
-            "description": "Expires the `lynq_refresh` cookie. Public. Returns 204."
+            "description": "Expires the `lynq_refresh` cookie, deletes the refresh token in it and revokes the access token in `Authorization`, if sent. Public. Returns 204."
           },
           "event": [
             {

@@ -17,7 +17,8 @@ class RateLimiterTest {
   private final RateLimiter rateLimiter = new RateLimiter(new RateLimitProperties(Map.of(
       RateLimitTier.LIGHT, new RateLimitProperties.Limit(3, 100),
       RateLimitTier.STANDARD, new RateLimitProperties.Limit(10, 2),
-      RateLimitTier.HEAVY, new RateLimitProperties.Limit(1, 100))));
+      RateLimitTier.HEAVY, new RateLimitProperties.Limit(1, 100),
+      RateLimitTier.LOGIN, new RateLimitProperties.Limit(1, 100))));
 
   @Test
   void letsTheCallerThroughUntilTheMinuteQuotaRunsOut() {

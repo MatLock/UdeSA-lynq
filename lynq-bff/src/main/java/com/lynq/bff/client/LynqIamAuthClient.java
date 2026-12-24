@@ -1,6 +1,7 @@
 package com.lynq.bff.client;
 
 import com.lynq.bff.client.request.EmailLoginRequest;
+import com.lynq.bff.client.request.LogoutRequest;
 import com.lynq.bff.client.request.RegisterUserRequest;
 import com.lynq.bff.client.request.UpdatePasswordRequest;
 import com.lynq.bff.client.request.UsernameLoginRequest;
@@ -41,6 +42,11 @@ public interface LynqIamAuthClient {
   @PostMapping("/auth/refresh")
   GlobalRestResponse<AccessTokenRefreshedResponse> refresh(
       @RequestHeader(AUTHORIZATION_HEADER) String refreshToken,
+      @RequestHeader(REQUEST_UUID_HEADER) String requestUuid);
+
+  @PostMapping("/auth/logout")
+  void logout(
+      @RequestBody LogoutRequest request,
       @RequestHeader(REQUEST_UUID_HEADER) String requestUuid);
 
   @PatchMapping("/auth/update-password")

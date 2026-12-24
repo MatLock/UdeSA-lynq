@@ -69,4 +69,29 @@ class RedisServiceTest {
 
     assertThat(result, is(nullValue()));
   }
+
+  @Test
+  void deleteRefreshTokenRemovesPrefixedKey() {
+    redisService.deleteRefreshToken(SAMPLE_REFRESH_TOKEN);
+
+    verify(redisTemplate).delete(EXPECTED_REDIS_KEY);
+  }
+
+  @Test
+  void revokeAccessTokenStoresItsIdWithTheRemainingLifetime() {
+    when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+
+    redisService.revokeAccessToken("token-id", Duration.ofMinutes(3));
+
+    verify(valueOperations).set("revoked-access:token-id", "", Duration.ofMinutes(3));
+  }
+
+  @Test
+  void isAccessTokenRevokedReflectsWhetherTheKeyExists() {
+    when(redisTemplate.hasKey("revoked-access:revoked")).thenReturn(true);
+    when(redisTemplate.hasKey("revoked-access:active")).thenReturn(false);
+
+    assertThat(redisService.isAccessTokenRevoked("revoked"), is(true));
+    assertThat(redisService.isAccessTokenRevoked("active"), is(false));
+  }
 }

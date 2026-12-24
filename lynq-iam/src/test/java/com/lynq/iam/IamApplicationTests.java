@@ -3,6 +3,7 @@ package com.lynq.iam;
 import tools.jackson.databind.JsonNode;
 import com.lynq.iam.controller.request.CreateUserRequest;
 import com.lynq.iam.controller.request.EmailUserLogin;
+import com.lynq.iam.controller.request.LogoutRequest;
 import com.lynq.iam.controller.request.UserUpdatePasswordRequest;
 import com.lynq.iam.controller.request.UsernameLogin;
 import com.lynq.iam.model.Role;
@@ -33,6 +34,7 @@ class IamApplicationTests extends AbstractE2ETest {
 	private static final String UPDATE_PASSWORD_ENDPOINT = AUTH_PATH + "/update-password";
 	private static final String VALIDATE_ENDPOINT = AUTH_PATH + "/validate";
 	private static final String REFRESH_ENDPOINT = AUTH_PATH + "/refresh";
+	private static final String LOGOUT_ENDPOINT = AUTH_PATH + "/logout";
 	private static final String USERINFO_ENDPOINT = AUTH_PATH + "/user-info";
 
 	private static final String REQUEST_UUID_HEADER = "lynq-request-uuid";
@@ -171,6 +173,39 @@ class IamApplicationTests extends AbstractE2ETest {
 	}
 
 	@Test
+	void loginLocksTheAccountAfterFiveFailuresAcrossUsernameAndEmail() {
+		String username = uniqueUsername();
+		String email = uniqueEmail();
+		registerUser(username, email, VALID_PASSWORD);
+		for (int i = 0; i < 4; i++) {
+			assertThat(postJson(LOGIN_USERNAME_ENDPOINT, new UsernameLogin(username, INVALID_PASSWORD)).getStatusCode(),
+					is(HttpStatus.FORBIDDEN));
+		}
+		assertThat(postJson(LOGIN_EMAIL_ENDPOINT, new EmailUserLogin(email, INVALID_PASSWORD)).getStatusCode(),
+				is(HttpStatus.FORBIDDEN));
+
+		ResponseEntity<JsonNode> locked = postJson(LOGIN_USERNAME_ENDPOINT, new UsernameLogin(username, VALID_PASSWORD));
+
+		assertThat(locked.getStatusCode(), is(HttpStatus.TOO_MANY_REQUESTS));
+		assertThat(Long.parseLong(locked.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)),
+				is(both(greaterThan(0L)).and(lessThanOrEqualTo(900L))));
+	}
+
+	@Test
+	void aSuccessfulLoginResetsTheFailedAttempts() {
+		String username = uniqueUsername();
+		registerUser(username, uniqueEmail(), VALID_PASSWORD);
+
+		for (int round = 0; round < 2; round++) {
+			for (int i = 0; i < 4; i++) {
+				postJson(LOGIN_USERNAME_ENDPOINT, new UsernameLogin(username, INVALID_PASSWORD));
+			}
+			assertThat(postJson(LOGIN_USERNAME_ENDPOINT, new UsernameLogin(username, VALID_PASSWORD)).getStatusCode(),
+					is(HttpStatus.OK));
+		}
+	}
+
+	@Test
 	void loginByEmailEndpointReturnsOkAndTokensWhenCredentialsAreValid() {
 		String username = uniqueUsername();
 		String email = uniqueEmail();
@@ -279,6 +314,36 @@ class IamApplicationTests extends AbstractE2ETest {
 				JsonNode.class);
 
 		assertThat(response.getStatusCode(), is(HttpStatus.FORBIDDEN));
+	}
+
+	@Test
+	void logoutEndpointInvalidatesBothTokensOfTheSessionAndNoOther() {
+		String username = uniqueUsername();
+		JsonNode session = registerUser(username, uniqueEmail(), VALID_PASSWORD);
+		JsonNode otherSession = postJson(LOGIN_USERNAME_ENDPOINT, new UsernameLogin(username, VALID_PASSWORD))
+				.getBody().get("data");
+		String refreshToken = session.get("refreshToken").asText();
+		String accessToken = session.get("accessToken").asText();
+		assertThat(refresh(refreshToken).getStatusCode(), is(HttpStatus.OK));
+
+		ResponseEntity<JsonNode> logout = postJson(LOGOUT_ENDPOINT, new LogoutRequest(refreshToken, accessToken));
+		ResponseEntity<JsonNode> repeated = postJson(LOGOUT_ENDPOINT, new LogoutRequest(refreshToken, accessToken));
+
+		assertThat(logout.getStatusCode(), is(HttpStatus.NO_CONTENT));
+		assertThat(repeated.getStatusCode(), is(HttpStatus.NO_CONTENT));
+		assertThat(refresh(refreshToken).getStatusCode(), is(HttpStatus.FORBIDDEN));
+		assertThat(getWithAuth(VALIDATE_ENDPOINT, BEARER_PREFIX + accessToken).getBody().get("data").asBoolean(),
+				is(false));
+		assertThat(refresh(otherSession.get("refreshToken").asText()).getStatusCode(), is(HttpStatus.OK));
+		assertThat(getWithAuth(USERINFO_ENDPOINT, BEARER_PREFIX + otherSession.get("accessToken").asText())
+				.getStatusCode(), is(HttpStatus.OK));
+	}
+
+	private ResponseEntity<JsonNode> refresh(String refreshToken) {
+		HttpHeaders headers = jsonHeadersWithUuid();
+		headers.set(AUTHORIZATION_HEADER, BEARER_PREFIX + refreshToken);
+		return restTemplate.exchange(baseUrl + REFRESH_ENDPOINT, HttpMethod.POST, new HttpEntity<>(null, headers),
+				JsonNode.class);
 	}
 
 	@Test

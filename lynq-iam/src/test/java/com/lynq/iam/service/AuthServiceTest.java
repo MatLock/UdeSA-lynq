@@ -7,6 +7,7 @@ import com.lynq.iam.controller.response.UserInfoRestResponse;
 import com.lynq.iam.controller.response.UserRestResponse;
 import com.lynq.iam.exceptions.ForbiddenException;
 import com.lynq.iam.exceptions.InvalidPasswordException;
+import com.lynq.iam.exceptions.TooManyLoginAttemptsException;
 import com.lynq.iam.exceptions.UserNotFoundException;
 import com.lynq.iam.model.Role;
 import com.lynq.iam.model.UserEntity;
@@ -94,13 +95,16 @@ class AuthServiceTest {
   @Mock
   private RedisService redisService;
 
+  @Mock
+  private LoginAttemptService loginAttemptService;
+
   private AuthService authService;
   private UserEntity sampleUser;
 
   @BeforeEach
   void setUp() {
     authService = new AuthService(userService, userRepository, passwordEncoder, jwtService,
-        refreshTokenGenerator, redisService);
+        refreshTokenGenerator, redisService, loginAttemptService);
     sampleUser = UserEntity.builder()
         .id(SAMPLE_USER_ID)
         .username(SAMPLE_USERNAME)
@@ -176,6 +180,30 @@ class AuthServiceTest {
     assertThat(thrown.getMessage(), containsString(INVALID_USERNAME_OR_PASSWORD_MESSAGE));
     verify(jwtService, never()).generateAccessToken(any());
     verify(redisService, never()).saveRefreshTokenForUser(any(), any());
+  }
+
+  @Test
+  void loginClearsTheAttemptsOnlyWhenThePasswordMatches() {
+    when(userRepository.findByUsername(SAMPLE_USERNAME)).thenReturn(Optional.of(sampleUser));
+    when(passwordEncoder.matches(SAMPLE_WRONG_PASSWORD, SAMPLE_ENCODED_PASSWORD)).thenReturn(false);
+    when(passwordEncoder.matches(SAMPLE_PASSWORD, SAMPLE_ENCODED_PASSWORD)).thenReturn(true);
+
+    assertThrows(InvalidPasswordException.class,
+        () -> authService.loginByUsername(SAMPLE_USERNAME, SAMPLE_WRONG_PASSWORD));
+    verify(loginAttemptService, never()).clearAttempts(any());
+
+    authService.loginByUsername(SAMPLE_USERNAME, SAMPLE_PASSWORD);
+    verify(loginAttemptService).clearAttempts(SAMPLE_USER_ID);
+  }
+
+  @Test
+  void loginDoesNotCheckThePasswordOfALockedAccount() {
+    when(userRepository.findByEmail(SAMPLE_EMAIL)).thenReturn(Optional.of(sampleUser));
+    doThrow(new TooManyLoginAttemptsException("locked", 60)).when(loginAttemptService).registerAttempt(SAMPLE_USER_ID);
+
+    assertThrows(TooManyLoginAttemptsException.class, () -> authService.loginByEmail(SAMPLE_EMAIL, SAMPLE_PASSWORD));
+
+    verify(passwordEncoder, never()).matches(any(), any());
   }
 
   @Test
@@ -464,5 +492,21 @@ class AuthServiceTest {
 
     assertThat(thrown.getMessage(), containsString(USER_NOT_FOUND_MESSAGE));
     verify(jwtService, never()).generateAccessToken(any());
+  }
+
+  @Test
+  void logoutDeletesTheRefreshTokenAndRevokesTheAccessToken() {
+    authService.logout(SAMPLE_REFRESH_TOKEN, SAMPLE_ACCESS_TOKEN);
+
+    verify(redisService).deleteRefreshToken(SAMPLE_REFRESH_TOKEN);
+    verify(jwtService).revokeAccessToken(SAMPLE_ACCESS_TOKEN);
+  }
+
+  @Test
+  void logoutIgnoresMissingTokens() {
+    authService.logout(null, " ");
+
+    verify(redisService, never()).deleteRefreshToken(any());
+    verify(jwtService, never()).revokeAccessToken(any());
   }
 }

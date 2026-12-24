@@ -55,16 +55,19 @@ public class AuthService {
   private final JWTService jwtService;
   private final RefreshTokenGenerator refreshTokenGenerator;
   private final RedisService redisService;
+  private final LoginAttemptService loginAttemptService;
 
   public AuthService(UserService userService, UserRepository userRepository,
                      PasswordEncoder passwordEncoder, JWTService jwtService,
-                     RefreshTokenGenerator refreshTokenGenerator, RedisService redisService) {
+                     RefreshTokenGenerator refreshTokenGenerator, RedisService redisService,
+                     LoginAttemptService loginAttemptService) {
     this.userService = userService;
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.jwtService = jwtService;
     this.refreshTokenGenerator = refreshTokenGenerator;
     this.redisService = redisService;
+    this.loginAttemptService = loginAttemptService;
   }
 
   @AuditLog
@@ -92,10 +95,12 @@ public class AuthService {
           return new UserNotFoundException("Invalid username or password");
         });
 
+    loginAttemptService.registerAttempt(user.getId());
     if (!passwordEncoder.matches(password, user.getPassword())) {
       log.error("message= Invalid password for username, username={}", username);
       throw new InvalidPasswordException("Invalid username or password");
     }
+    loginAttemptService.clearAttempts(user.getId());
     upgradePasswordHash(user, password);
 
     String accessToken = jwtService.generateAccessToken(user);
@@ -119,10 +124,12 @@ public class AuthService {
           return new UserNotFoundException("Invalid email or password");
         });
 
+    loginAttemptService.registerAttempt(user.getId());
     if (!passwordEncoder.matches(password, user.getPassword())) {
       log.error("message= Invalid password for email, email={}", email);
       throw new InvalidPasswordException("Invalid email or password");
     }
+    loginAttemptService.clearAttempts(user.getId());
     upgradePasswordHash(user, password);
 
     String accessToken = jwtService.generateAccessToken(user);
@@ -170,6 +177,16 @@ public class AuthService {
         .accessToken(newAccessToken)
         .refreshToken(refreshToken)
         .build();
+  }
+
+  @AuditLog
+  public void logout(String refreshToken, String accessToken) {
+    if (refreshToken != null && !refreshToken.isBlank()) {
+      redisService.deleteRefreshToken(refreshToken);
+    }
+    if (accessToken != null && !accessToken.isBlank()) {
+      jwtService.revokeAccessToken(accessToken);
+    }
   }
 
   public boolean isAccessTokenValid(String accessToken) {
