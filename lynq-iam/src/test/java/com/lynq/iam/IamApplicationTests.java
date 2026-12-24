@@ -17,6 +17,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.*;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -337,6 +338,37 @@ class IamApplicationTests extends AbstractE2ETest {
 		assertThat(refresh(otherSession.get("refreshToken").asText()).getStatusCode(), is(HttpStatus.OK));
 		assertThat(getWithAuth(USERINFO_ENDPOINT, BEARER_PREFIX + otherSession.get("accessToken").asText())
 				.getStatusCode(), is(HttpStatus.OK));
+	}
+
+	@Test
+	void changingThePasswordClosesEveryOtherSessionOfThatUserOnly() throws InterruptedException {
+		String username = uniqueUsername();
+		JsonNode current = registerUser(username, uniqueEmail(), VALID_PASSWORD);
+		JsonNode other = postJson(LOGIN_USERNAME_ENDPOINT, new UsernameLogin(username, VALID_PASSWORD))
+				.getBody().get("data");
+		JsonNode anotherUser = registerUser(uniqueUsername(), uniqueEmail(), VALID_PASSWORD);
+		// Issue times are whole seconds: the change has to fall in a later one.
+		Thread.sleep(1100);
+
+		HttpHeaders headers = jsonHeadersWithUuid();
+		headers.set(AUTHORIZATION_HEADER, BEARER_PREFIX + current.get("accessToken").asText());
+		JsonNode renewed = restTemplate.exchange(baseUrl + UPDATE_PASSWORD_ENDPOINT, HttpMethod.PATCH,
+				new HttpEntity<>(buildUpdatePasswordRequest(UPDATED_PASSWORD), headers), JsonNode.class)
+				.getBody().get("data");
+
+		for (JsonNode closed : List.of(current, other)) {
+			assertThat(refresh(closed.get("refreshToken").asText()).getStatusCode(), is(HttpStatus.FORBIDDEN));
+			assertThat(isValid(closed), is(false));
+		}
+		for (JsonNode open : List.of(renewed, anotherUser)) {
+			assertThat(refresh(open.get("refreshToken").asText()).getStatusCode(), is(HttpStatus.OK));
+			assertThat(isValid(open), is(true));
+		}
+	}
+
+	private boolean isValid(JsonNode session) {
+		return getWithAuth(VALIDATE_ENDPOINT, BEARER_PREFIX + session.get("accessToken").asText())
+				.getBody().get("data").asBoolean();
 	}
 
 	private ResponseEntity<JsonNode> refresh(String refreshToken) {

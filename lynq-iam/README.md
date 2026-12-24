@@ -256,6 +256,10 @@ and stores the access token id (`jti`) under `revoked-access:{jti}` until that t
 backend resolves its caller through `/auth/user-info`, it stops working across the platform. Only that
 session ends: the ones on other devices keep their own tokens.
 
+Changing the password does close them all: it deletes every `refresh:*` key of the user and stores the
+time under `access-valid-from:{userId}`, so access tokens issued before it are rejected. The response
+carries the tokens the caller goes on with.
+
 ---
 
 ## API reference

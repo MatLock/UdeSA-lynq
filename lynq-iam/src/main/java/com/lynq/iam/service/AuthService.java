@@ -166,6 +166,11 @@ public class AuthService {
           return new UserNotFoundException(USER_NOT_FOUND_EXCEPTION);
         });
 
+    // Whoever got in with the old password must not stay in. The caller goes on with the new tokens.
+    redisService.deleteRefreshTokensOfUser(userId);
+    jwtService.revokeAccessTokensOfUser(userId);
+    jwtService.revokeAccessToken(accessToken);
+
     String newAccessToken = jwtService.generateAccessToken(user);
     String refreshToken = refreshTokenGenerator.generate();
     redisService.saveRefreshTokenForUser(user.getId(), refreshToken);

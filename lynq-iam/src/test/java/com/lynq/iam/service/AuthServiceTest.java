@@ -20,6 +20,7 @@ import com.lynq.iam.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.QueryTimeoutException;
@@ -36,6 +37,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -292,8 +294,13 @@ class AuthServiceTest {
 
     UserRestResponse response = authService.updatePassword(SAMPLE_ACCESS_TOKEN, SAMPLE_NEW_PASSWORD);
 
-    verify(userService).updatePassword(SAMPLE_USER_ID, SAMPLE_NEW_PASSWORD);
-    verify(redisService).saveRefreshTokenForUser(SAMPLE_USER_ID, SAMPLE_REFRESH_TOKEN);
+    InOrder inOrder = inOrder(userService, redisService, jwtService);
+    inOrder.verify(userService).updatePassword(SAMPLE_USER_ID, SAMPLE_NEW_PASSWORD);
+    inOrder.verify(redisService).deleteRefreshTokensOfUser(SAMPLE_USER_ID);
+    inOrder.verify(jwtService).revokeAccessTokensOfUser(SAMPLE_USER_ID);
+    inOrder.verify(jwtService).revokeAccessToken(SAMPLE_ACCESS_TOKEN);
+    inOrder.verify(jwtService).generateAccessToken(sampleUser);
+    inOrder.verify(redisService).saveRefreshTokenForUser(SAMPLE_USER_ID, SAMPLE_REFRESH_TOKEN);
     assertThat(response.getId(), is(SAMPLE_USER_ID));
     assertThat(response.getUsername(), is(SAMPLE_USERNAME));
     assertThat(response.getEmail(), is(SAMPLE_EMAIL));

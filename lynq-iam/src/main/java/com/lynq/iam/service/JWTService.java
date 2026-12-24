@@ -110,7 +110,8 @@ public class JWTService {
     }
     // Outside the try on purpose: if Redis is down the request fails, instead of
     // every valid token being reported as invalid and every user logged out.
-    return !redisService.isAccessTokenRevoked(claims.getId());
+    return !redisService.isAccessTokenRevoked(claims.getId())
+        && !redisService.isIssuedBeforeRevocation(claims.getSubject(), claims.getIssuedAt().toInstant());
   }
 
   /** Rejects the token from now on. An expired or malformed one is already rejected. */
@@ -127,6 +128,13 @@ public class JWTService {
     if (remainingLifetime.isPositive()) {
       redisService.revokeAccessToken(claims.getId(), remainingLifetime);
     }
+  }
+
+  /** Rejects every access token the user holds right now. The ones issued afterwards are valid. */
+  @AuditLog
+  public void revokeAccessTokensOfUser(String userId) {
+    redisService.revokeAccessTokensIssuedBefore(userId, Instant.now(),
+        Duration.ofMinutes(accessTokenExpirationMinutes));
   }
 
   private Claims parseClaims(String token) {

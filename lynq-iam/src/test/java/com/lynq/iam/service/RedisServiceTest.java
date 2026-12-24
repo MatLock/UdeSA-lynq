@@ -10,6 +10,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
 import java.time.Duration;
+import java.time.Instant;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -84,6 +85,17 @@ class RedisServiceTest {
     redisService.revokeAccessToken("token-id", Duration.ofMinutes(3));
 
     verify(valueOperations).set("revoked-access:token-id", "", Duration.ofMinutes(3));
+  }
+
+  @Test
+  void isIssuedBeforeRevocationRejectsOnlyOlderTokensOfThatUser() {
+    Instant revokedAt = Instant.ofEpochSecond(1_000);
+    when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+    when(valueOperations.get("access-valid-from:" + SAMPLE_USER_ID)).thenReturn("1000");
+
+    assertThat(redisService.isIssuedBeforeRevocation(SAMPLE_USER_ID, revokedAt.minusSeconds(1)), is(true));
+    assertThat(redisService.isIssuedBeforeRevocation(SAMPLE_USER_ID, revokedAt), is(false));
+    assertThat(redisService.isIssuedBeforeRevocation("another-user", revokedAt.minusSeconds(1)), is(false));
   }
 
   @Test
