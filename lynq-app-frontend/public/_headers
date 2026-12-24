@@ -1,0 +1,10 @@
+# Security headers Cloudflare adds to every static asset response.
+# HSTS starts at one day because browsers remember it until it expires; raise it
+# to 31536000 (one year) once HTTPS is confirmed stable.
+/*
+  Strict-Transport-Security: max-age=86400
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
