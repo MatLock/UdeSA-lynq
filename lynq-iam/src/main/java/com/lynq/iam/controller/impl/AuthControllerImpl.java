@@ -82,7 +82,8 @@ public class AuthControllerImpl implements AuthController {
       @RequestBody UserUpdatePasswordRequest userUpdatePasswordRequest) {
     String token = accessToken.startsWith(BEARER_PREFIX) ? accessToken.substring(7) : accessToken;
     GlobalRestResponse<UserRestResponse> body = new GlobalRestResponse<>(true,
-        authService.updatePassword(token, userUpdatePasswordRequest.getNewPassword()));
+        authService.updatePassword(token, userUpdatePasswordRequest.getCurrentPassword(),
+            userUpdatePasswordRequest.getNewPassword()));
     return ResponseEntity.ok()
         .contentType(MediaType.APPLICATION_JSON)
         .body(body);

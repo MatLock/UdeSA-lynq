@@ -65,6 +65,8 @@ const ProfilePage = () => {
   const [expectedSalary, setExpectedSalary] = useState('')
   const [expectedSalaryCurrency, setExpectedSalaryCurrency] = useState('ARS')
   const [expectedSalaryError, setExpectedSalaryError] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [currentPasswordError, setCurrentPasswordError] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -151,6 +153,11 @@ const ProfilePage = () => {
       return
     }
     setPasswordError('')
+    if (password && !currentPassword) {
+      setCurrentPasswordError(t.currentPasswordRequired)
+      return
+    }
+    setCurrentPasswordError('')
     if (expectedSalary !== '' && !(Number(expectedSalary) > 0)) {
       setExpectedSalaryError(t.expectedSalaryInvalid)
       return
@@ -189,8 +196,27 @@ const ProfilePage = () => {
       // Password change is a separate IAM call and rotates both tokens; only
       // run it when a new password was actually entered.
       if (password) {
-        const auth = await authService.user_update_password(authFetch, password, remembered)
-        applyTokens({ accessToken: auth.accessToken })
+        try {
+          const auth = await authService.user_update_password(
+            authFetch,
+            currentPassword,
+            password,
+            remembered,
+          )
+          applyTokens({ accessToken: auth.accessToken })
+        } catch (error) {
+          // The profile fields above are already saved, so say which part failed.
+          if (error.status === 403) {
+            setCurrentPasswordError(t.currentPasswordWrong)
+            return
+          }
+          if (error.status === 429) {
+            setCurrentPasswordError(t.passwordLocked)
+            return
+          }
+          throw error
+        }
+        setCurrentPassword('')
         setPassword('')
         setConfirmPassword('')
       }
@@ -405,6 +431,27 @@ const ProfilePage = () => {
           )}
 
           <div className="profile-field">
+            <label htmlFor="profile-current-password">{t.currentPasswordLabel}</label>
+            <div className="profile-control">
+              <span className="profile-field-icon tone-blue">
+                <LockOutlinedIcon sx={{ fontSize: 18 }} />
+              </span>
+              <input
+                id="profile-current-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                placeholder={t.currentPasswordPlaceholder}
+                value={currentPassword}
+                aria-invalid={Boolean(currentPasswordError)}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+              />
+            </div>
+            {currentPasswordError && (
+              <p className="profile-error" role="alert">{currentPasswordError}</p>
+            )}
+          </div>
+
+          <div className="profile-field">
             <label htmlFor="profile-password">{t.passwordLabel}</label>
             <div className="profile-control">
               <span className="profile-field-icon tone-purple">
@@ -414,6 +461,7 @@ const ProfilePage = () => {
                 <input
                   id="profile-password"
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
                   placeholder={t.passwordPlaceholder}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
@@ -444,6 +492,7 @@ const ProfilePage = () => {
               <input
                 id="profile-confirm-password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 placeholder={t.confirmPasswordPlaceholder}
                 value={confirmPassword}
                 aria-invalid={Boolean(passwordError)}

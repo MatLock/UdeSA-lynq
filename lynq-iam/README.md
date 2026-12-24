@@ -256,7 +256,8 @@ and stores the access token id (`jti`) under `revoked-access:{jti}` until that t
 backend resolves its caller through `/auth/user-info`, it stops working across the platform. Only that
 session ends: the ones on other devices keep their own tokens.
 
-Changing the password does close them all: it deletes every `refresh:*` key of the user and stores the
+Changing the password takes the current one, whose failures count towards the account lock, and does
+close them all: it deletes every `refresh:*` key of the user and stores the
 time under `access-valid-from:{userId}`, so access tokens issued before it are rejected. The response
 carries the tokens the caller goes on with.
 
@@ -275,7 +276,7 @@ All requests must include the `lynq-request-uuid` header.
 | POST   | `/auth/refresh`               | Bearer refresh token | Issue a new 15-min access token.             |
 | POST   | `/auth/logout`                | Tokens in the body   | Delete the refresh token and revoke the access token. |
 | GET    | `/auth/validate`              | Bearer access token  | Returns `true` if the access token is valid. |
-| PATCH  | `/auth/update-password`       | Bearer access token  | Rotate password, return fresh tokens.        |
+| PATCH  | `/auth/update-password`       | Bearer access token  | Check the current password, set the new one, return fresh tokens. |
 | GET    | `/auth/user-info`              | Bearer access token  | Return user identity (id, username, email) and roles extracted from the access token. |
 | GET    | `/auth/check-username`         | —                    | Check whether a username has a valid format and is available. |
 | GET    | `/auth/check-email`            | —                    | Check whether an email has a valid format and is available. |
@@ -362,7 +363,7 @@ curl -X PATCH http://localhost:8080/lynq-iam/auth/update-password \
   -H "Content-Type: application/json" \
   -H "lynq-request-uuid: $UUID" \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
-  -d '{ "newPassword": "N3wP@ssw0rd!" }'
+  -d '{ "currentPassword": "P@ssw0rd123", "newPassword": "N3wP@ssw0rd!" }'
 ```
 
 **Get user info from access token**

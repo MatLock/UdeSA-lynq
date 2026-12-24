@@ -315,7 +315,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"newPassword\": \"N3wP@ssw0rd!\"\n}"
+              "raw": "{\n  \"currentPassword\": \"P@ssw0rd123\",\n  \"newPassword\": \"N3wP@ssw0rd!\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/auth/update-password",

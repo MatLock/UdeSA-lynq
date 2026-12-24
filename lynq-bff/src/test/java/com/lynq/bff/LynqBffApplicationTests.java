@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.mockserver.model.MediaType;
 import org.mockserver.model.NottableString;
 import org.mockserver.model.Parameter;
+import org.mockserver.model.JsonBody;
 import org.mockserver.verify.VerificationTimes;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
@@ -104,7 +105,7 @@ class LynqBffApplicationTests extends AbstractE2ETest {
       {"username": "janedoe", "email": "jane@lynq.com", "password": "s3cr3tpass", \
 "role": "R_CANDIDATE"}""";
   private static final String PASSWORD_UPDATE_BODY = """
-      {"newPassword": "an0th3rpass"}""";
+      {"currentPassword": "s3cretpass", "newPassword": "an0th3rpass"}""";
   private static final String INVALID_CREDENTIALS_BODY = """
       {"success": false, "reason": "Invalid password"}""";
 
@@ -787,7 +788,8 @@ class LynqBffApplicationTests extends AbstractE2ETest {
     lynqIamMock.verify(request()
         .withMethod("PATCH")
         .withPath("/auth/update-password")
-        .withHeader(AUTHORIZATION_HEADER, "Bearer " + accessToken), VerificationTimes.once());
+        .withHeader(AUTHORIZATION_HEADER, "Bearer " + accessToken)
+        .withBody(JsonBody.json(PASSWORD_UPDATE_BODY)), VerificationTimes.once());
   }
 
   @Test

@@ -156,15 +156,22 @@ public class AuthService {
   }
 
   @AuditLog
-  public UserRestResponse updatePassword(String accessToken, String newPassword) {
+  public UserRestResponse updatePassword(String accessToken, String currentPassword, String newPassword) {
     String userId = jwtService.extractUserId(accessToken);
-    userService.updatePassword(userId, newPassword);
-
     UserEntity user = userRepository.findById(userId)
         .orElseThrow(() -> {
           log.error("message= User not found for password update, userId={}", userId);
           return new UserNotFoundException(USER_NOT_FOUND_EXCEPTION);
         });
+
+    // Shares the count with the login, or this would be a way around its lock.
+    loginAttemptService.registerAttempt(userId);
+    if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
+      log.error("message= Invalid current password on password update, userId={}", userId);
+      throw new InvalidPasswordException("Current password is incorrect");
+    }
+    loginAttemptService.clearAttempts(userId);
+    userService.updatePassword(userId, newPassword);
 
     // Whoever got in with the old password must not stay in. The caller goes on with the new tokens.
     redisService.deleteRefreshTokensOfUser(userId);

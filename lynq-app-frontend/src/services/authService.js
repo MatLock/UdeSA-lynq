@@ -157,6 +157,7 @@ const user_register = async (userInfo, requestUuid = requestUuidUtil.newRequestU
  *
  * @param {(path: string, options?: object) => Promise<object>} authFetch - The
  *   secured fetcher (useApi's authFetch).
+ * @param {string} currentPassword - The password being replaced.
  * @param {string} newPassword - The new password (min 8 chars).
  * @param {boolean} [remember] - Whether the session was remembered, so the
  *   rotated refresh cookie keeps the same lifetime.
@@ -167,14 +168,14 @@ const user_register = async (userInfo, requestUuid = requestUuidUtil.newRequestU
  *   creationDate: string,
  *   accessToken: string,
  * }>} The user with the newly generated access token.
- * @throws {Error} On invalid fields (400), missing/invalid token (401), or user
- *   not found (403). The thrown error carries `status` and `reason`.
+ * @throws {Error} On invalid fields (400), missing/invalid token (401), wrong
+ *   current password (403), or account locked after too many failures (429). The thrown error carries `status` and `reason`.
  */
-const user_update_password = async (authFetch, newPassword, remember = false) => {
+const user_update_password = async (authFetch, currentPassword, newPassword, remember = false) => {
   const payload = await authFetch(`/auth/update-password?remember=${remember}`, {
     method: 'PATCH',
     credentials: 'include',
-    body: JSON.stringify({ newPassword }),
+    body: JSON.stringify({ currentPassword, newPassword }),
   });
 
   // Unwrap the GlobalRestResponse envelope ({ success, data }).

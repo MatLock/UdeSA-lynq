@@ -15,5 +15,6 @@ import lombok.Setter;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class UpdatePasswordRequest {
 
+  private String currentPassword;
   private String newPassword;
 }

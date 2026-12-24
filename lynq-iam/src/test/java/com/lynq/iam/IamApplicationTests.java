@@ -247,7 +247,7 @@ class IamApplicationTests extends AbstractE2ETest {
 		String email = uniqueEmail();
 		JsonNode registered = registerUser(username, email, VALID_PASSWORD);
 		String originalAccessToken = registered.get("accessToken").asText();
-		UserUpdatePasswordRequest updateRequest = buildUpdatePasswordRequest(UPDATED_PASSWORD);
+		UserUpdatePasswordRequest updateRequest = buildUpdatePasswordRequest(VALID_PASSWORD, UPDATED_PASSWORD);
 
 		HttpHeaders headers = jsonHeadersWithUuid();
 		headers.set(AUTHORIZATION_HEADER, BEARER_PREFIX + originalAccessToken);
@@ -353,7 +353,7 @@ class IamApplicationTests extends AbstractE2ETest {
 		HttpHeaders headers = jsonHeadersWithUuid();
 		headers.set(AUTHORIZATION_HEADER, BEARER_PREFIX + current.get("accessToken").asText());
 		JsonNode renewed = restTemplate.exchange(baseUrl + UPDATE_PASSWORD_ENDPOINT, HttpMethod.PATCH,
-				new HttpEntity<>(buildUpdatePasswordRequest(UPDATED_PASSWORD), headers), JsonNode.class)
+				new HttpEntity<>(buildUpdatePasswordRequest(VALID_PASSWORD, UPDATED_PASSWORD), headers), JsonNode.class)
 				.getBody().get("data");
 
 		for (JsonNode closed : List.of(current, other)) {
@@ -364,6 +364,27 @@ class IamApplicationTests extends AbstractE2ETest {
 			assertThat(refresh(open.get("refreshToken").asText()).getStatusCode(), is(HttpStatus.OK));
 			assertThat(isValid(open), is(true));
 		}
+	}
+
+	@Test
+	void wrongCurrentPasswordsKeepThePasswordAndCountTowardsTheAccountLock() {
+		String username = uniqueUsername();
+		JsonNode session = registerUser(username, uniqueEmail(), VALID_PASSWORD);
+		HttpHeaders headers = jsonHeadersWithUuid();
+		headers.set(AUTHORIZATION_HEADER, BEARER_PREFIX + session.get("accessToken").asText());
+		HttpEntity<UserUpdatePasswordRequest> wrong =
+				new HttpEntity<>(buildUpdatePasswordRequest(INVALID_PASSWORD, UPDATED_PASSWORD), headers);
+
+		for (int i = 0; i < 5; i++) {
+			assertThat(restTemplate.exchange(baseUrl + UPDATE_PASSWORD_ENDPOINT, HttpMethod.PATCH, wrong, JsonNode.class)
+					.getStatusCode(), is(HttpStatus.FORBIDDEN));
+		}
+
+		assertThat(restTemplate.exchange(baseUrl + UPDATE_PASSWORD_ENDPOINT, HttpMethod.PATCH, wrong, JsonNode.class)
+				.getStatusCode(), is(HttpStatus.TOO_MANY_REQUESTS));
+		assertThat(postJson(LOGIN_USERNAME_ENDPOINT, new UsernameLogin(username, VALID_PASSWORD)).getStatusCode(),
+				is(HttpStatus.TOO_MANY_REQUESTS));
+		assertThat(isValid(session), is(true));
 	}
 
 	private boolean isValid(JsonNode session) {
@@ -447,8 +468,9 @@ class IamApplicationTests extends AbstractE2ETest {
 				.build();
 	}
 
-	private UserUpdatePasswordRequest buildUpdatePasswordRequest(String newPassword) {
+	private UserUpdatePasswordRequest buildUpdatePasswordRequest(String currentPassword, String newPassword) {
 		UserUpdatePasswordRequest request = new UserUpdatePasswordRequest();
+		request.setCurrentPassword(currentPassword);
 		request.setNewPassword(newPassword);
 		return request;
 	}

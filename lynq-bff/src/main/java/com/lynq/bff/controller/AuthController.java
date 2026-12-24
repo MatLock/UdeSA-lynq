@@ -79,8 +79,12 @@ public interface AuthController {
       @Parameter(hidden = true) String requestUuid);
 
   @Operation(summary = "Change the authenticated user's password")
-  @ApiResponses(@ApiResponse(responseCode = "401", description = "The access token is invalid or "
-      + "expired."))
+  @ApiResponses({
+      @ApiResponse(responseCode = "401", description = "The access token is invalid or expired."),
+      @ApiResponse(responseCode = "403", description = "The current password is incorrect."),
+      @ApiResponse(responseCode = "429", description = "The account is locked after too many failed "
+          + "attempts.")
+  })
   ResponseEntity<GlobalRestResponse<AuthUserResponse>> updatePassword(
       UpdatePasswordRequest request,
       @Parameter(description = "Keep the session across browser restarts: the refresh cookie "

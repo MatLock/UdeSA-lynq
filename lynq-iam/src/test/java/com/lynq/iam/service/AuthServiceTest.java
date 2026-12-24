@@ -289,10 +289,11 @@ class AuthServiceTest {
   void updatePasswordDelegatesToUserServiceAndReturnsResponseWithFreshTokens() {
     when(jwtService.extractUserId(SAMPLE_ACCESS_TOKEN)).thenReturn(SAMPLE_USER_ID);
     when(userRepository.findById(SAMPLE_USER_ID)).thenReturn(Optional.of(sampleUser));
+    when(passwordEncoder.matches(SAMPLE_PASSWORD, SAMPLE_ENCODED_PASSWORD)).thenReturn(true);
     when(jwtService.generateAccessToken(sampleUser)).thenReturn(SAMPLE_NEW_ACCESS_TOKEN);
     when(refreshTokenGenerator.generate()).thenReturn(SAMPLE_REFRESH_TOKEN);
 
-    UserRestResponse response = authService.updatePassword(SAMPLE_ACCESS_TOKEN, SAMPLE_NEW_PASSWORD);
+    UserRestResponse response = authService.updatePassword(SAMPLE_ACCESS_TOKEN, SAMPLE_PASSWORD, SAMPLE_NEW_PASSWORD);
 
     InOrder inOrder = inOrder(userService, redisService, jwtService);
     inOrder.verify(userService).updatePassword(SAMPLE_USER_ID, SAMPLE_NEW_PASSWORD);
@@ -309,12 +310,27 @@ class AuthServiceTest {
   }
 
   @Test
-  void updatePasswordThrowsUserNotFoundExceptionWhenUserMissingAfterUpdate() {
+  void updatePasswordChangesNothingWhenTheCurrentPasswordIsWrong() {
+    when(jwtService.extractUserId(SAMPLE_ACCESS_TOKEN)).thenReturn(SAMPLE_USER_ID);
+    when(userRepository.findById(SAMPLE_USER_ID)).thenReturn(Optional.of(sampleUser));
+    when(passwordEncoder.matches(SAMPLE_WRONG_PASSWORD, SAMPLE_ENCODED_PASSWORD)).thenReturn(false);
+
+    assertThrows(InvalidPasswordException.class,
+        () -> authService.updatePassword(SAMPLE_ACCESS_TOKEN, SAMPLE_WRONG_PASSWORD, SAMPLE_NEW_PASSWORD));
+
+    verify(loginAttemptService).registerAttempt(SAMPLE_USER_ID);
+    verify(loginAttemptService, never()).clearAttempts(any());
+    verify(userService, never()).updatePassword(any(), any());
+    verify(redisService, never()).deleteRefreshTokensOfUser(any());
+  }
+
+  @Test
+  void updatePasswordThrowsUserNotFoundExceptionWhenUserMissing() {
     when(jwtService.extractUserId(SAMPLE_ACCESS_TOKEN)).thenReturn(SAMPLE_USER_ID);
     when(userRepository.findById(SAMPLE_USER_ID)).thenReturn(Optional.empty());
 
     UserNotFoundException thrown = assertThrows(UserNotFoundException.class,
-        () -> authService.updatePassword(SAMPLE_ACCESS_TOKEN, SAMPLE_NEW_PASSWORD));
+        () -> authService.updatePassword(SAMPLE_ACCESS_TOKEN, SAMPLE_PASSWORD, SAMPLE_NEW_PASSWORD));
 
     assertThat(thrown.getMessage(), containsString(USER_NOT_FOUND_MESSAGE));
     verify(jwtService, never()).generateAccessToken(any());

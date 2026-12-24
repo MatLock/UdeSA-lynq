@@ -54,7 +54,9 @@ public interface AuthController {
       content = @Content(schema = @Schema(implementation = ErrorRestResponse.class))),
     @ApiResponse(responseCode = "401", description = "Missing or invalid access token",
       content = @Content(schema = @Schema(implementation = ErrorRestResponse.class))),
-    @ApiResponse(responseCode = "403", description = "User not found",
+    @ApiResponse(responseCode = "403", description = "Current password is incorrect, or user not found",
+      content = @Content(schema = @Schema(implementation = ErrorRestResponse.class))),
+    @ApiResponse(responseCode = "429", description = "Account locked after too many failed attempts",
       content = @Content(schema = @Schema(implementation = ErrorRestResponse.class)))
   })
   ResponseEntity<GlobalRestResponse<UserRestResponse>> updatePassword(
