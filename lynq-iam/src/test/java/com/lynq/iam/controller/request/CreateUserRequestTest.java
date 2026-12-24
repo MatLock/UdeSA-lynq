@@ -197,6 +197,14 @@ class CreateUserRequestTest {
     assertThat(violations, is(empty()));
   }
 
+  @Test
+  void passwordOverMaxLengthProducesViolationOnPasswordField() {
+    CreateUserRequest request =
+        new CreateUserRequest(VALID_USERNAME, "a".repeat(129), VALID_EMAIL, VALID_ROLE);
+
+    assertThat(violationPaths(validator.validate(request)), hasItem(PASSWORD_FIELD));
+  }
+
   private static Set<String> violationPaths(Set<? extends ConstraintViolation<?>> violations) {
     return violations.stream()
         .map(v -> v.getPropertyPath().toString())

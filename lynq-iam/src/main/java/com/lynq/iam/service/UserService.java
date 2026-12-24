@@ -5,7 +5,7 @@ import com.lynq.iam.model.Role;
 import com.lynq.iam.model.UserEntity;
 import com.lynq.iam.repository.UserRepository;
 import jakarta.transaction.Transactional;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.uuid.Generators;
@@ -18,9 +18,9 @@ import java.util.Set;
 public class UserService {
 
   private final UserRepository userRepository;
-  private final BCryptPasswordEncoder passwordEncoder;
+  private final PasswordEncoder passwordEncoder;
 
-  public UserService(UserRepository userRepository, BCryptPasswordEncoder passwordEncoder) {
+  public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
   }
@@ -49,6 +49,18 @@ public class UserService {
         .orElseThrow(() -> new IllegalArgumentException("User not found"));
     user.setPassword(passwordEncoder.encode(password));
     userRepository.save(user);
+  }
+
+  /**
+   * Rehashes a password that was just verified when its stored hash does not use
+   * the current algorithm or settings. Login is the only moment this is possible,
+   * because it is the only one where the raw password is known.
+   */
+  @Transactional
+  public void upgradePasswordHash(UserEntity user, String password) {
+    if (passwordEncoder.upgradeEncoding(user.getPassword())) {
+      userRepository.replacePasswordHash(user.getId(), user.getPassword(), passwordEncoder.encode(password));
+    }
   }
 
   private void validateUniqueness(String username, String email) {

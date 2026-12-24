@@ -284,7 +284,7 @@ components:
           type: string
           description: User password
           example: P@ssw0rd123
-          maxLength: 2147483647
+          maxLength: 128
           minLength: 8
         email:
           type: string
@@ -391,7 +391,7 @@ components:
           type: string
           description: User password
           example: P@ssw0rd123
-          maxLength: 2147483647
+          maxLength: 128
           minLength: 8
       required:
       - newPassword
