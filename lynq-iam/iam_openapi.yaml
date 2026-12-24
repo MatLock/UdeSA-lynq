@@ -83,6 +83,28 @@ paths:
                 $ref: "#/components/schemas/ErrorRestResponse"
       security:
       - bearerAuth: []
+  /auth/logout:
+    post:
+      tags:
+      - Users
+      summary: Log out
+      description: "Ends a session: deletes its refresh token and revokes its access token. Tokens that are unknown or expired are ignored"
+      operationId: logout
+      parameters:
+      - name: lynq-request-uuid
+        in: header
+        description: Per-request correlation UUID used for log tracing
+        required: true
+        example: 550e8400-e29b-41d4-a716-446655440000
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogoutRequest"
+        required: true
+      responses:
+        "204":
+          description: The tokens no longer work
   /auth/login/username:
     post:
       tags:
@@ -104,6 +126,12 @@ paths:
               $ref: "#/components/schemas/UsernameLogin"
         required: true
       responses:
+        "429":
+          description: Account locked after too many failed attempts
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErrorRestResponse"
         "200":
           description: Login successful
           content:
@@ -143,6 +171,12 @@ paths:
               $ref: "#/components/schemas/EmailUserLogin"
         required: true
       responses:
+        "429":
+          description: Account locked after too many failed attempts
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErrorRestResponse"
         "200":
           description: Login successful
           content:
@@ -182,6 +216,12 @@ paths:
               $ref: "#/components/schemas/UserUpdatePasswordRequest"
         required: true
       responses:
+        "429":
+          description: Account locked after too many failed attempts
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ErrorRestResponse"
         "200":
           description: Password updated successfully
           content:
@@ -201,7 +241,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorRestResponse"
         "403":
-          description: User not found
+          description: "Current password is incorrect, or user not found"
           content:
             '*/*':
               schema:
@@ -384,9 +424,23 @@ components:
       required:
       - email
       - password
+    LogoutRequest:
+      type: object
+      description: "Tokens of the session to end. Both are optional: a session may have lost either one"
+      properties:
+        refreshToken:
+          type: string
+          description: Opaque refresh token to delete
+        accessToken:
+          type: string
+          description: Access token to revoke for the rest of its lifetime
     UserUpdatePasswordRequest:
       type: object
       properties:
+        currentPassword:
+          type: string
+          description: The password being replaced
+          example: 0ldP@ssw0rd
         newPassword:
           type: string
           description: User password
@@ -394,6 +448,7 @@ components:
           maxLength: 128
           minLength: 8
       required:
+      - currentPassword
       - newPassword
     UserInfoRestResponse:
       type: object

@@ -175,30 +175,33 @@ class AuthControllerImplTest {
   @Test
   void updatePasswordStripsBearerPrefixBeforeDelegatingToAuthService() {
     UserUpdatePasswordRequest request = new UserUpdatePasswordRequest();
+    request.setCurrentPassword(SAMPLE_PASSWORD);
     request.setNewPassword(SAMPLE_NEW_PASSWORD);
-    when(authService.updatePassword(RAW_ACCESS_TOKEN, SAMPLE_NEW_PASSWORD)).thenReturn(userRestResponse);
+    when(authService.updatePassword(RAW_ACCESS_TOKEN, SAMPLE_PASSWORD, SAMPLE_NEW_PASSWORD)).thenReturn(userRestResponse);
 
     authController.updatePassword(AUTH_HEADER_WITH_BEARER_ACCESS, request);
 
-    verify(authService).updatePassword(RAW_ACCESS_TOKEN, SAMPLE_NEW_PASSWORD);
+    verify(authService).updatePassword(RAW_ACCESS_TOKEN, SAMPLE_PASSWORD, SAMPLE_NEW_PASSWORD);
   }
 
   @Test
   void updatePasswordUsesRawTokenWhenBearerPrefixAbsent() {
     UserUpdatePasswordRequest request = new UserUpdatePasswordRequest();
+    request.setCurrentPassword(SAMPLE_PASSWORD);
     request.setNewPassword(SAMPLE_NEW_PASSWORD);
-    when(authService.updatePassword(RAW_ACCESS_TOKEN, SAMPLE_NEW_PASSWORD)).thenReturn(userRestResponse);
+    when(authService.updatePassword(RAW_ACCESS_TOKEN, SAMPLE_PASSWORD, SAMPLE_NEW_PASSWORD)).thenReturn(userRestResponse);
 
     authController.updatePassword(AUTH_HEADER_WITHOUT_BEARER_ACCESS, request);
 
-    verify(authService).updatePassword(RAW_ACCESS_TOKEN, SAMPLE_NEW_PASSWORD);
+    verify(authService).updatePassword(RAW_ACCESS_TOKEN, SAMPLE_PASSWORD, SAMPLE_NEW_PASSWORD);
   }
 
   @Test
   void updatePasswordReturnsOkStatusWithServiceResultBody() {
     UserUpdatePasswordRequest request = new UserUpdatePasswordRequest();
+    request.setCurrentPassword(SAMPLE_PASSWORD);
     request.setNewPassword(SAMPLE_NEW_PASSWORD);
-    when(authService.updatePassword(RAW_ACCESS_TOKEN, SAMPLE_NEW_PASSWORD)).thenReturn(userRestResponse);
+    when(authService.updatePassword(RAW_ACCESS_TOKEN, SAMPLE_PASSWORD, SAMPLE_NEW_PASSWORD)).thenReturn(userRestResponse);
 
     ResponseEntity<GlobalRestResponse<UserRestResponse>> result =
         authController.updatePassword(AUTH_HEADER_WITH_BEARER_ACCESS, request);

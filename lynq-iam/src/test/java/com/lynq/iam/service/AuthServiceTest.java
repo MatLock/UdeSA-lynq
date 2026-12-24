@@ -7,6 +7,7 @@ import com.lynq.iam.controller.response.UserInfoRestResponse;
 import com.lynq.iam.controller.response.UserRestResponse;
 import com.lynq.iam.exceptions.ForbiddenException;
 import com.lynq.iam.exceptions.InvalidPasswordException;
+import com.lynq.iam.exceptions.TooManyLoginAttemptsException;
 import com.lynq.iam.exceptions.UserNotFoundException;
 import com.lynq.iam.model.Role;
 import com.lynq.iam.model.UserEntity;
@@ -19,6 +20,7 @@ import com.lynq.iam.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.QueryTimeoutException;
@@ -35,6 +37,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -94,13 +97,16 @@ class AuthServiceTest {
   @Mock
   private RedisService redisService;
 
+  @Mock
+  private LoginAttemptService loginAttemptService;
+
   private AuthService authService;
   private UserEntity sampleUser;
 
   @BeforeEach
   void setUp() {
     authService = new AuthService(userService, userRepository, passwordEncoder, jwtService,
-        refreshTokenGenerator, redisService);
+        refreshTokenGenerator, redisService, loginAttemptService);
     sampleUser = UserEntity.builder()
         .id(SAMPLE_USER_ID)
         .username(SAMPLE_USERNAME)
@@ -176,6 +182,30 @@ class AuthServiceTest {
     assertThat(thrown.getMessage(), containsString(INVALID_USERNAME_OR_PASSWORD_MESSAGE));
     verify(jwtService, never()).generateAccessToken(any());
     verify(redisService, never()).saveRefreshTokenForUser(any(), any());
+  }
+
+  @Test
+  void loginClearsTheAttemptsOnlyWhenThePasswordMatches() {
+    when(userRepository.findByUsername(SAMPLE_USERNAME)).thenReturn(Optional.of(sampleUser));
+    when(passwordEncoder.matches(SAMPLE_WRONG_PASSWORD, SAMPLE_ENCODED_PASSWORD)).thenReturn(false);
+    when(passwordEncoder.matches(SAMPLE_PASSWORD, SAMPLE_ENCODED_PASSWORD)).thenReturn(true);
+
+    assertThrows(InvalidPasswordException.class,
+        () -> authService.loginByUsername(SAMPLE_USERNAME, SAMPLE_WRONG_PASSWORD));
+    verify(loginAttemptService, never()).clearAttempts(any());
+
+    authService.loginByUsername(SAMPLE_USERNAME, SAMPLE_PASSWORD);
+    verify(loginAttemptService).clearAttempts(SAMPLE_USER_ID);
+  }
+
+  @Test
+  void loginDoesNotCheckThePasswordOfALockedAccount() {
+    when(userRepository.findByEmail(SAMPLE_EMAIL)).thenReturn(Optional.of(sampleUser));
+    doThrow(new TooManyLoginAttemptsException("locked", 60)).when(loginAttemptService).registerAttempt(SAMPLE_USER_ID);
+
+    assertThrows(TooManyLoginAttemptsException.class, () -> authService.loginByEmail(SAMPLE_EMAIL, SAMPLE_PASSWORD));
+
+    verify(passwordEncoder, never()).matches(any(), any());
   }
 
   @Test
@@ -259,13 +289,19 @@ class AuthServiceTest {
   void updatePasswordDelegatesToUserServiceAndReturnsResponseWithFreshTokens() {
     when(jwtService.extractUserId(SAMPLE_ACCESS_TOKEN)).thenReturn(SAMPLE_USER_ID);
     when(userRepository.findById(SAMPLE_USER_ID)).thenReturn(Optional.of(sampleUser));
+    when(passwordEncoder.matches(SAMPLE_PASSWORD, SAMPLE_ENCODED_PASSWORD)).thenReturn(true);
     when(jwtService.generateAccessToken(sampleUser)).thenReturn(SAMPLE_NEW_ACCESS_TOKEN);
     when(refreshTokenGenerator.generate()).thenReturn(SAMPLE_REFRESH_TOKEN);
 
-    UserRestResponse response = authService.updatePassword(SAMPLE_ACCESS_TOKEN, SAMPLE_NEW_PASSWORD);
+    UserRestResponse response = authService.updatePassword(SAMPLE_ACCESS_TOKEN, SAMPLE_PASSWORD, SAMPLE_NEW_PASSWORD);
 
-    verify(userService).updatePassword(SAMPLE_USER_ID, SAMPLE_NEW_PASSWORD);
-    verify(redisService).saveRefreshTokenForUser(SAMPLE_USER_ID, SAMPLE_REFRESH_TOKEN);
+    InOrder inOrder = inOrder(userService, redisService, jwtService);
+    inOrder.verify(userService).updatePassword(SAMPLE_USER_ID, SAMPLE_NEW_PASSWORD);
+    inOrder.verify(redisService).deleteRefreshTokensOfUser(SAMPLE_USER_ID);
+    inOrder.verify(jwtService).revokeAccessTokensOfUser(SAMPLE_USER_ID);
+    inOrder.verify(jwtService).revokeAccessToken(SAMPLE_ACCESS_TOKEN);
+    inOrder.verify(jwtService).generateAccessToken(sampleUser);
+    inOrder.verify(redisService).saveRefreshTokenForUser(SAMPLE_USER_ID, SAMPLE_REFRESH_TOKEN);
     assertThat(response.getId(), is(SAMPLE_USER_ID));
     assertThat(response.getUsername(), is(SAMPLE_USERNAME));
     assertThat(response.getEmail(), is(SAMPLE_EMAIL));
@@ -274,12 +310,27 @@ class AuthServiceTest {
   }
 
   @Test
-  void updatePasswordThrowsUserNotFoundExceptionWhenUserMissingAfterUpdate() {
+  void updatePasswordChangesNothingWhenTheCurrentPasswordIsWrong() {
+    when(jwtService.extractUserId(SAMPLE_ACCESS_TOKEN)).thenReturn(SAMPLE_USER_ID);
+    when(userRepository.findById(SAMPLE_USER_ID)).thenReturn(Optional.of(sampleUser));
+    when(passwordEncoder.matches(SAMPLE_WRONG_PASSWORD, SAMPLE_ENCODED_PASSWORD)).thenReturn(false);
+
+    assertThrows(InvalidPasswordException.class,
+        () -> authService.updatePassword(SAMPLE_ACCESS_TOKEN, SAMPLE_WRONG_PASSWORD, SAMPLE_NEW_PASSWORD));
+
+    verify(loginAttemptService).registerAttempt(SAMPLE_USER_ID);
+    verify(loginAttemptService, never()).clearAttempts(any());
+    verify(userService, never()).updatePassword(any(), any());
+    verify(redisService, never()).deleteRefreshTokensOfUser(any());
+  }
+
+  @Test
+  void updatePasswordThrowsUserNotFoundExceptionWhenUserMissing() {
     when(jwtService.extractUserId(SAMPLE_ACCESS_TOKEN)).thenReturn(SAMPLE_USER_ID);
     when(userRepository.findById(SAMPLE_USER_ID)).thenReturn(Optional.empty());
 
     UserNotFoundException thrown = assertThrows(UserNotFoundException.class,
-        () -> authService.updatePassword(SAMPLE_ACCESS_TOKEN, SAMPLE_NEW_PASSWORD));
+        () -> authService.updatePassword(SAMPLE_ACCESS_TOKEN, SAMPLE_PASSWORD, SAMPLE_NEW_PASSWORD));
 
     assertThat(thrown.getMessage(), containsString(USER_NOT_FOUND_MESSAGE));
     verify(jwtService, never()).generateAccessToken(any());
@@ -464,5 +515,21 @@ class AuthServiceTest {
 
     assertThat(thrown.getMessage(), containsString(USER_NOT_FOUND_MESSAGE));
     verify(jwtService, never()).generateAccessToken(any());
+  }
+
+  @Test
+  void logoutDeletesTheRefreshTokenAndRevokesTheAccessToken() {
+    authService.logout(SAMPLE_REFRESH_TOKEN, SAMPLE_ACCESS_TOKEN);
+
+    verify(redisService).deleteRefreshToken(SAMPLE_REFRESH_TOKEN);
+    verify(jwtService).revokeAccessToken(SAMPLE_ACCESS_TOKEN);
+  }
+
+  @Test
+  void logoutIgnoresMissingTokens() {
+    authService.logout(null, " ");
+
+    verify(redisService, never()).deleteRefreshToken(any());
+    verify(jwtService, never()).revokeAccessToken(any());
   }
 }

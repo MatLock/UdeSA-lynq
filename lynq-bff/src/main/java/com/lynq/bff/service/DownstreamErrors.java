@@ -9,8 +9,12 @@ import com.lynq.bff.exceptions.ConflictException;
 import com.lynq.bff.exceptions.ForbiddenException;
 import com.lynq.bff.exceptions.MethodNotAllowedException;
 import com.lynq.bff.exceptions.NotFoundException;
+import com.lynq.bff.exceptions.TooManyRequestsException;
 import com.lynq.bff.exceptions.UnauthorizedException;
 import feign.FeignException;
+import feign.RetryableException;
+import java.util.Collection;
+import java.util.List;
 import java.util.function.Supplier;
 
 final class DownstreamErrors {
@@ -19,6 +23,8 @@ final class DownstreamErrors {
 
   private static final String REASON_FIELD = "reason";
   private static final String CODE_FIELD = "code";
+  private static final String RETRY_AFTER_HEADER = "Retry-After";
+  private static final long DEFAULT_RETRY_AFTER_SECONDS = 60;
 
   private DownstreamErrors() {
   }
@@ -40,7 +46,10 @@ final class DownstreamErrors {
     }, failureMessage);
   }
 
-  private static RuntimeException translate(FeignException e, String failureMessage) {
+  private static RuntimeException translate(FeignException thrown, String failureMessage) {
+    // Feign wraps any answer with a Retry-After header, and only the cause keeps its body and headers.
+    FeignException e = thrown instanceof RetryableException
+        && thrown.getCause() instanceof FeignException answered ? answered : thrown;
     JsonNode body = body(e);
     String reason = text(body, REASON_FIELD, failureMessage);
 
@@ -51,8 +60,20 @@ final class DownstreamErrors {
       case 404 -> new NotFoundException(reason);
       case 405 -> new MethodNotAllowedException(reason);
       case 409 -> new ConflictException(reason, text(body, CODE_FIELD, null));
+      case 429 -> new TooManyRequestsException(reason, retryAfterSeconds(e));
       default -> new BadGatewayException(failureMessage, e);
     };
+  }
+
+  private static long retryAfterSeconds(FeignException e) {
+    Collection<String> values = e.responseHeaders().getOrDefault(RETRY_AFTER_HEADER, List.of());
+    try {
+      return values.isEmpty()
+          ? DEFAULT_RETRY_AFTER_SECONDS
+          : Long.parseLong(values.iterator().next());
+    } catch (NumberFormatException notSeconds) {
+      return DEFAULT_RETRY_AFTER_SECONDS;
+    }
   }
 
   private static JsonNode body(FeignException e) {

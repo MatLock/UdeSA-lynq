@@ -2,6 +2,7 @@ package com.lynq.iam.controller;
 
 import com.lynq.iam.controller.request.CreateUserRequest;
 import com.lynq.iam.controller.request.EmailUserLogin;
+import com.lynq.iam.controller.request.LogoutRequest;
 import com.lynq.iam.controller.request.UserUpdatePasswordRequest;
 import com.lynq.iam.controller.request.UsernameLogin;
 import com.lynq.iam.controller.response.*;
@@ -53,7 +54,9 @@ public interface AuthController {
       content = @Content(schema = @Schema(implementation = ErrorRestResponse.class))),
     @ApiResponse(responseCode = "401", description = "Missing or invalid access token",
       content = @Content(schema = @Schema(implementation = ErrorRestResponse.class))),
-    @ApiResponse(responseCode = "403", description = "User not found",
+    @ApiResponse(responseCode = "403", description = "Current password is incorrect, or user not found",
+      content = @Content(schema = @Schema(implementation = ErrorRestResponse.class))),
+    @ApiResponse(responseCode = "429", description = "Account locked after too many failed attempts",
       content = @Content(schema = @Schema(implementation = ErrorRestResponse.class)))
   })
   ResponseEntity<GlobalRestResponse<UserRestResponse>> updatePassword(
@@ -67,6 +70,8 @@ public interface AuthController {
       example = "550e8400-e29b-41d4-a716-446655440000")
   })
   @ApiResponses({
+    @ApiResponse(responseCode = "429", description = "Account locked after too many failed attempts",
+      content = @Content(schema = @Schema(implementation = ErrorRestResponse.class))),
     @ApiResponse(responseCode = "200", description = "Login successful",
       content = @Content(schema = @Schema(implementation = UserRestResponse.class))),
     @ApiResponse(responseCode = "400", description = "Invalid request fields",
@@ -83,6 +88,8 @@ public interface AuthController {
       example = "550e8400-e29b-41d4-a716-446655440000")
   })
   @ApiResponses({
+    @ApiResponse(responseCode = "429", description = "Account locked after too many failed attempts",
+      content = @Content(schema = @Schema(implementation = ErrorRestResponse.class))),
     @ApiResponse(responseCode = "200", description = "Login successful",
       content = @Content(schema = @Schema(implementation = UserRestResponse.class))),
     @ApiResponse(responseCode = "400", description = "Invalid request fields",
@@ -127,6 +134,15 @@ public interface AuthController {
   })
   ResponseEntity<GlobalRestResponse<AccessTokenRefreshedResponse>> generateNewAccessToken(
       @Parameter(hidden = true) @NotBlank String refreshToken);
+
+  @Operation(summary = "Log out", description = "Ends a session: deletes its refresh token and revokes its access token. Tokens that are unknown or expired are ignored")
+  @Parameters({
+    @Parameter(name = "lynq-request-uuid", in = ParameterIn.HEADER, required = true,
+      description = "Per-request correlation UUID used for log tracing",
+      example = "550e8400-e29b-41d4-a716-446655440000")
+  })
+  @ApiResponses(@ApiResponse(responseCode = "204", description = "The tokens no longer work", content = @Content))
+  ResponseEntity<Void> logout(LogoutRequest logoutRequest);
 
   @Operation(summary = "Get user info from access token", description = "Extracts user identity (id, username, email) and roles from a valid access token")
   @SecurityRequirement(name = "bearerAuth")

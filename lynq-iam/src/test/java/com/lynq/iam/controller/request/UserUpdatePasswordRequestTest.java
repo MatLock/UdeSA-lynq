@@ -50,8 +50,18 @@ class UserUpdatePasswordRequestTest {
   }
 
   @Test
+  void blankCurrentPasswordProducesViolation() {
+    UserUpdatePasswordRequest request = new UserUpdatePasswordRequest();
+    request.setCurrentPassword(BLANK_VALUE);
+    request.setNewPassword(VALID_NEW_PASSWORD);
+
+    assertThat(violationPaths(validator.validate(request)), is(Set.of("currentPassword")));
+  }
+
+  @Test
   void validRequestHasNoViolations() {
     UserUpdatePasswordRequest request = new UserUpdatePasswordRequest();
+    request.setCurrentPassword("0ldPassword");
     request.setNewPassword(VALID_NEW_PASSWORD);
 
     Set<ConstraintViolation<UserUpdatePasswordRequest>> violations = validator.validate(request);

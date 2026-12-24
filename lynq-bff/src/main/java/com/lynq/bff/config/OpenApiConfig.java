@@ -38,7 +38,7 @@ public class OpenApiConfig {
                     + "then passes requests and responses straight through to lynq-backend, lynq-llm "
                     + "and lynq-file-storage, whose APIs sit behind a `/dmz` prefix. Every request "
                     + "must carry the `Authorization` and `lynq-request-uuid` headers. Endpoints "
-                    + "that reach lynq-llm or lynq-agent are rate limited per user and answer 429 "
+                    + "that reach lynq-llm or lynq-agent are rate limited per user, and the logins per client address; they answer 429 "
                     + "once the caller's quota runs out."));
     }
 

@@ -3,9 +3,18 @@ package com.lynq.iam.service;
 import com.lynq.iam.model.Role;
 import com.lynq.iam.model.UserEntity;
 import com.lynq.iam.service.JWTService;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 
@@ -15,7 +24,14 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
 class JWTServiceTest {
 
   private static final String SECRET = "this-is-a-very-secret-key-for-hmac-sha256-tests";
@@ -32,12 +48,15 @@ class JWTServiceTest {
   private static final boolean EXPECTED_VALID = true;
   private static final boolean EXPECTED_INVALID = false;
 
+  @Mock
+  private RedisService redisService;
+
   private JWTService jwtService;
   private UserEntity user;
 
   @BeforeEach
   void setUp() {
-    jwtService = new JWTService(SECRET, ACCESS_TOKEN_EXPIRATION_MINUTES);
+    jwtService = new JWTService(SECRET, ACCESS_TOKEN_EXPIRATION_MINUTES, redisService);
     user = UserEntity.builder()
         .id(SAMPLE_USER_ID)
         .username(SAMPLE_USERNAME)
@@ -52,6 +71,34 @@ class JWTServiceTest {
 
     assertThat(token, is(notNullValue()));
     assertThat(token.isBlank(), is(false));
+  }
+
+  @Test
+  void generateAccessTokenSignsWithHs256WhateverTheLengthOfTheSecret() {
+    JWTService longSecretService = new JWTService(SECRET + SECRET, ACCESS_TOKEN_EXPIRATION_MINUTES, redisService);
+
+    String header = longSecretService.generateAccessToken(user).split("\\.")[0];
+
+    assertThat(new String(Base64.getUrlDecoder().decode(header), StandardCharsets.UTF_8),
+        is("{\"alg\":\"HS256\"}"));
+  }
+
+  @Test
+  void isAccessTokenValidRejectsAnotherAlgorithmEvenWithTheRightSecret() {
+    String longSecret = SECRET + SECRET;
+    String token = Jwts.builder().id("id").subject(SAMPLE_USER_ID)
+        .signWith(Keys.hmacShaKeyFor(longSecret.getBytes(StandardCharsets.UTF_8)), Jwts.SIG.HS512)
+        .compact();
+
+    assertThat(new JWTService(longSecret, ACCESS_TOKEN_EXPIRATION_MINUTES, redisService).isAccessTokenValid(token),
+        is(EXPECTED_INVALID));
+  }
+
+  @Test
+  void isAccessTokenValidRejectsAnUnsignedToken() {
+    String token = Jwts.builder().id("id").subject(SAMPLE_USER_ID).compact();
+
+    assertThat(jwtService.isAccessTokenValid(token), is(EXPECTED_INVALID));
   }
 
   @Test
@@ -140,9 +187,46 @@ class JWTServiceTest {
 
   @Test
   void isAccessTokenValidReturnsFalseForTokenSignedWithDifferentSecret() {
-    JWTService otherService = new JWTService(DIFFERENT_SECRET, ACCESS_TOKEN_EXPIRATION_MINUTES);
+    JWTService otherService = new JWTService(DIFFERENT_SECRET, ACCESS_TOKEN_EXPIRATION_MINUTES, redisService);
     String foreignToken = otherService.generateAccessToken(user);
 
     assertThat(jwtService.isAccessTokenValid(foreignToken), is(EXPECTED_INVALID));
+  }
+
+  @Test
+  void isAccessTokenValidReturnsFalseWhenTokenIsRevoked() {
+    String token = jwtService.generateAccessToken(user);
+    when(redisService.isAccessTokenRevoked(anyString())).thenReturn(true);
+
+    assertThat(jwtService.isAccessTokenValid(token), is(EXPECTED_INVALID));
+  }
+
+  @Test
+  void isAccessTokenValidFailsInsteadOfRejectingTheTokenWhenRedisIsDown() {
+    String token = jwtService.generateAccessToken(user);
+    when(redisService.isAccessTokenRevoked(anyString())).thenThrow(new IllegalStateException("redis down"));
+
+    assertThrows(IllegalStateException.class, () -> jwtService.isAccessTokenValid(token));
+  }
+
+  @Test
+  void revokeAccessTokenStoresItsIdForNoLongerThanItsLifetime() {
+    ArgumentCaptor<Duration> lifetime = ArgumentCaptor.forClass(Duration.class);
+
+    jwtService.revokeAccessToken(jwtService.generateAccessToken(user));
+
+    verify(redisService).revokeAccessToken(any(), lifetime.capture());
+    assertThat(lifetime.getValue().isPositive(), is(true));
+    assertThat(lifetime.getValue().compareTo(Duration.ofMinutes(ACCESS_TOKEN_EXPIRATION_MINUTES)) <= 0, is(true));
+  }
+
+  @Test
+  void revokeAccessTokenIgnoresMalformedAndExpiredTokens() {
+    String expired = new JWTService(SECRET, -1, redisService).generateAccessToken(user);
+
+    jwtService.revokeAccessToken(MALFORMED_TOKEN);
+    jwtService.revokeAccessToken(expired);
+
+    verifyNoInteractions(redisService);
   }
 }

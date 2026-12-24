@@ -4,10 +4,17 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.lynq.bff.client.LynqIamAuthClient;
 import com.lynq.bff.client.request.EmailLoginRequest;
+import com.lynq.bff.client.request.LogoutRequest;
 import com.lynq.bff.client.request.RegisterUserRequest;
 import com.lynq.bff.client.request.UpdatePasswordRequest;
 import com.lynq.bff.client.request.UsernameLoginRequest;
@@ -23,6 +30,7 @@ import com.lynq.bff.exceptions.UnauthorizedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -91,6 +99,31 @@ class AuthServiceTest {
         .thenReturn(new GlobalRestResponse<>(true, refreshed));
 
     assertThat(authService.refresh(REFRESH_CREDENTIAL, REQUEST_UUID), is(sameInstance(refreshed)));
+  }
+
+  @Test
+  void revokesBothTokensOnLogout() {
+    ArgumentCaptor<LogoutRequest> request = ArgumentCaptor.forClass(LogoutRequest.class);
+
+    authService.logout("refresh", "access", REQUEST_UUID);
+
+    verify(lynqIamAuthClient).logout(request.capture(), eq(REQUEST_UUID));
+    assertThat(request.getValue().getRefreshToken(), is("refresh"));
+    assertThat(request.getValue().getAccessToken(), is("access"));
+  }
+
+  @Test
+  void skipsLynqIamWhenTheLogoutCarriesNoTokens() {
+    authService.logout(null, null, REQUEST_UUID);
+
+    verifyNoInteractions(lynqIamAuthClient);
+  }
+
+  @Test
+  void doesNotFailTheLogoutWhenLynqIamIsDown() {
+    doThrow(new IllegalStateException("down")).when(lynqIamAuthClient).logout(any(), eq(REQUEST_UUID));
+
+    assertDoesNotThrow(() -> authService.logout("refresh", "access", REQUEST_UUID));
   }
 
   @Test

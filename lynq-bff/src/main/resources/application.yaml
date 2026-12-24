@@ -58,6 +58,9 @@ lynq:
       heavy:
         per-minute: 10
         per-day: 200
+      login:
+        per-minute: 10
+        per-day: 300
 
 server:
   port: 8087

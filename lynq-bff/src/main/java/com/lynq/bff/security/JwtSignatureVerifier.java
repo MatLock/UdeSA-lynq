@@ -3,6 +3,7 @@ package com.lynq.bff.security;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import io.jsonwebtoken.security.MacAlgorithm;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
@@ -14,6 +15,12 @@ import org.springframework.stereotype.Component;
 @Component
 @Log4j2
 public class JwtSignatureVerifier {
+
+  /**
+   * The only algorithm accepted. Left to itself, jjwt picks one by the length of the secret when
+   * signing and takes whichever HMAC the token's header names when verifying.
+   */
+  private static final MacAlgorithm ALGORITHM = Jwts.SIG.HS256;
 
   private static final String USERNAME_CLAIM = "username";
   private static final String EMAIL_CLAIM = "email";
@@ -32,6 +39,7 @@ public class JwtSignatureVerifier {
     try {
       Claims claims = Jwts.parser()
           .verifyWith(signingKey)
+          .sig().clear().add(ALGORITHM).and()
           .build()
           .parseSignedClaims(token)
           .getPayload();

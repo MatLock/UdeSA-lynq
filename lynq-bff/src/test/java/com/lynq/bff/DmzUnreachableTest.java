@@ -77,7 +77,7 @@ class DmzUnreachableTest {
         .subject("11111111-1111-1111-1111-111111111111")
         .issuedAt(Date.from(Instant.now()))
         .expiration(Date.from(Instant.now().plus(15, ChronoUnit.MINUTES)))
-        .signWith(Keys.hmacShaKeyFor(JWT_SECRET.getBytes(StandardCharsets.UTF_8)))
+        .signWith(Keys.hmacShaKeyFor(JWT_SECRET.getBytes(StandardCharsets.UTF_8)), Jwts.SIG.HS256)
         .compact();
   }
 }

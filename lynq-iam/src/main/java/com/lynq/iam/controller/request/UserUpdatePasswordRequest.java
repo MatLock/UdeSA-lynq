@@ -13,6 +13,10 @@ import lombok.Setter;
 public class UserUpdatePasswordRequest {
 
   @NotBlank
+  @Schema(description = "The password being replaced", example = "0ldP@ssw0rd")
+  private String currentPassword;
+
+  @NotBlank
   @Size(min = 8, max = 128)
   @Schema(description = "User password", example = "P@ssw0rd123", minLength = 8, maxLength = 128)
   private String newPassword;

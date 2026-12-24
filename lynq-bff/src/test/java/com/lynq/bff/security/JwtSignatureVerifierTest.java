@@ -66,6 +66,25 @@ class JwtSignatureVerifierTest {
   }
 
   @Test
+  void rejectsATokenSignedWithTheRightSecretButAnotherAlgorithm() {
+    String token = Jwts.builder().subject(SUBJECT)
+        .expiration(Date.from(Instant.now().plus(15, ChronoUnit.MINUTES)))
+        .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)), Jwts.SIG.HS384)
+        .compact();
+
+    assertThat(verifier.verify(token).isEmpty(), is(true));
+  }
+
+  @Test
+  void rejectsAnUnsignedToken() {
+    String token = Jwts.builder().subject(SUBJECT)
+        .expiration(Date.from(Instant.now().plus(15, ChronoUnit.MINUTES)))
+        .compact();
+
+    assertThat(verifier.verify(token).isEmpty(), is(true));
+  }
+
+  @Test
   void rejectsAnExpiredToken() {
     String token = token(SECRET, SUBJECT, Instant.now().minus(1, ChronoUnit.MINUTES));
 
@@ -122,6 +141,6 @@ class JwtSignatureVerifierTest {
       builder.claim("roles", roles);
     }
 
-    return builder.signWith(key).compact();
+    return builder.signWith(key, Jwts.SIG.HS256).compact();
   }
 }

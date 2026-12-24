@@ -6,8 +6,8 @@ It does five things.
 
 1. **Verifies the access token's signature.** lynq-iam mints access tokens signed with an HMAC-SHA
    key derived from a shared secret, so the same secret is enough to check a token's integrity —
-   no call to lynq-iam needed. A request whose signature does not check out never leaves this
-   service.
+   no call to lynq-iam needed. Only HS256 is accepted: any other `alg` in the token's header, `none`
+   included, is rejected. A request whose signature does not check out never leaves this service.
 2. **Relays the caller's credential, not their id.** The verified token crosses downstream as the
    `Authorization` header it arrived in, and every service behind the gateway resolves the caller
    from it for itself, against lynq-iam. The gateway never asserts an identity by user id, so a
@@ -51,7 +51,7 @@ is never appears in the URL.
 | `/lynq-bff/files/**`                                      | lynq-file-storage  |
 | `/lynq-bff/analytics/job/{jobId}/time-to-fill`, `/lynq-bff/analytics/job/{jobId}/standing`, `/lynq-bff/analytics/job/{jobId}/salary`, `/lynq-bff/analytics/candidate/me/benchmark`, `/lynq-bff/analytics/market`, `/lynq-bff/analytics/company/me/jobs` | lynq-analytics |
 | `/lynq-bff/skill-enhance`, `/lynq-bff/translate`, `/lynq-bff/detect-language` | lynq-llm |
-| `/lynq-bff/auth/register`, `/lynq-bff/auth/login/username`, `/lynq-bff/auth/login/email`, `/lynq-bff/auth/refresh`, `/lynq-bff/auth/update-password`, `/lynq-bff/auth/check-username`, `/lynq-bff/auth/check-email` | lynq-iam |
+| `/lynq-bff/auth/register`, `/lynq-bff/auth/login/username`, `/lynq-bff/auth/login/email`, `/lynq-bff/auth/refresh`, `/lynq-bff/auth/logout`, `/lynq-bff/auth/update-password`, `/lynq-bff/auth/check-username`, `/lynq-bff/auth/check-email` | lynq-iam |
 
 For example:
 
@@ -303,6 +303,7 @@ in these cases:
 | 403    | Missing `lynq-request-uuid` header, a lynq-llm endpoint the gateway does not relay (see above), or a flow the caller's role may not run (`@HasRole`). |
 | 404    | A resource the gateway does not route — the mappings are an allowlist.  |
 | 405    | An HTTP verb the gateway does not relay (only GET/POST/PUT/PATCH/DELETE).|
+| 429    | The caller used up a rate limit: per user on the endpoints that reach lynq-llm or lynq-agent, per client address on the two logins (10 per minute, 300 per day). Also when lynq-iam has locked the account after too many failed logins. `Retry-After` carries the seconds to wait. |
 | 502    | A relayed service could not be reached at all — a DMZ one or lynq-iam — or a step of a flow failed — in which case the flow has already undone what it had done. |
 
 ---

@@ -25,8 +25,9 @@ final class PublicPaths {
   /**
    * The relayed auth routes that carry no token at all: the two logins and the registration take a
    * password in the body, and the availability checks run before an account exists. The refresh and
-   * the logout carry no header either: their credential is the HttpOnly refresh cookie, an opaque,
-   * Redis-backed token that is not a JWT and that only lynq-iam can check. There is nothing for this
+   * the logout need no header either: their credential is the HttpOnly refresh cookie, an opaque,
+   * Redis-backed token that is not a JWT and that only lynq-iam can check. The logout relays an
+   * access token when it gets one, but it must also work once that token has expired. There is nothing for this
    * service to verify, and lynq-iam checks the credentials itself.
    */
   private static final Set<String> ANONYMOUS_AUTH_PATHS = Set.of(

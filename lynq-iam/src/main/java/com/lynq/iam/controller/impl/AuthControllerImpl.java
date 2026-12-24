@@ -4,6 +4,7 @@ import com.lynq.iam.aspect.AuditLog;
 import com.lynq.iam.controller.AuthController;
 import com.lynq.iam.controller.request.CreateUserRequest;
 import com.lynq.iam.controller.request.EmailUserLogin;
+import com.lynq.iam.controller.request.LogoutRequest;
 import com.lynq.iam.controller.request.UserUpdatePasswordRequest;
 import com.lynq.iam.controller.request.UsernameLogin;
 import com.lynq.iam.controller.response.AccessTokenRefreshedResponse;
@@ -81,7 +82,8 @@ public class AuthControllerImpl implements AuthController {
       @RequestBody UserUpdatePasswordRequest userUpdatePasswordRequest) {
     String token = accessToken.startsWith(BEARER_PREFIX) ? accessToken.substring(7) : accessToken;
     GlobalRestResponse<UserRestResponse> body = new GlobalRestResponse<>(true,
-        authService.updatePassword(token, userUpdatePasswordRequest.getNewPassword()));
+        authService.updatePassword(token, userUpdatePasswordRequest.getCurrentPassword(),
+            userUpdatePasswordRequest.getNewPassword()));
     return ResponseEntity.ok()
         .contentType(MediaType.APPLICATION_JSON)
         .body(body);
@@ -110,6 +112,14 @@ public class AuthControllerImpl implements AuthController {
     return ResponseEntity.ok()
         .contentType(MediaType.APPLICATION_JSON)
         .body(body);
+  }
+
+  @Override
+  @PostMapping("/logout")
+  @AuditLog
+  public ResponseEntity<Void> logout(@RequestBody LogoutRequest logoutRequest) {
+    authService.logout(logoutRequest.getRefreshToken(), logoutRequest.getAccessToken());
+    return ResponseEntity.noContent().build();
   }
 
   @Override

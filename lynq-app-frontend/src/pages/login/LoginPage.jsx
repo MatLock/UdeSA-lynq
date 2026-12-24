@@ -69,7 +69,11 @@ const LoginPage = () => {
       login(auth, rememberMe, profile)
       navigate('/home')
     } catch (err) {
-      setToast(err?.message || t.errors.loginFailed)
+      setToast(
+        err?.status === 429
+          ? t.errors.tooManyAttempts
+          : err?.message || t.errors.loginFailed,
+      )
     } finally {
       setSubmitting(false)
     }

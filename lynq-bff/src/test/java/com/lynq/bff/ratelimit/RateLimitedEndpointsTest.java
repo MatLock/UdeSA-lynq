@@ -4,6 +4,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 
+import com.lynq.bff.controller.impl.AuthControllerImpl;
 import com.lynq.bff.controller.impl.JobControllerImpl;
 import com.lynq.bff.controller.impl.LlmControllerImpl;
 import com.lynq.bff.controller.impl.ResumeControllerImpl;
@@ -14,6 +15,7 @@ import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class RateLimitedEndpointsTest {
 
@@ -35,6 +37,16 @@ class RateLimitedEndpointsTest {
         Arguments.of(JobControllerImpl.class, "explainCandidate", RateLimitTier.STANDARD),
         Arguments.of(JobControllerImpl.class, "suggestUpskilling", RateLimitTier.STANDARD),
         Arguments.of(UserControllerImpl.class, "suggestUpskilling", RateLimitTier.STANDARD));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"loginByUsername", "loginByEmail"})
+  void bothLoginsShareTheLoginTier(String methodName) {
+    RateLimited rateLimited =
+        methodNamed(AuthControllerImpl.class, methodName).getAnnotation(RateLimited.class);
+
+    assertThat(rateLimited, is(notNullValue()));
+    assertThat(rateLimited.value(), is(RateLimitTier.LOGIN));
   }
 
   @ParameterizedTest(name = "{0}#{1} is {2}")
