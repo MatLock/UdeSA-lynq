@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.Optional;
@@ -33,7 +34,9 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -80,7 +83,7 @@ class AuthServiceTest {
   private UserRepository userRepository;
 
   @Mock
-  private BCryptPasswordEncoder passwordEncoder;
+  private PasswordEncoder passwordEncoder;
 
   @Mock
   private JWTService jwtService;
@@ -173,6 +176,41 @@ class AuthServiceTest {
     assertThat(thrown.getMessage(), containsString(INVALID_USERNAME_OR_PASSWORD_MESSAGE));
     verify(jwtService, never()).generateAccessToken(any());
     verify(redisService, never()).saveRefreshTokenForUser(any(), any());
+  }
+
+  @Test
+  void loginUpgradesPasswordHashAfterVerifyingCredentials() {
+    when(userRepository.findByUsername(SAMPLE_USERNAME)).thenReturn(Optional.of(sampleUser));
+    when(userRepository.findByEmail(SAMPLE_EMAIL)).thenReturn(Optional.of(sampleUser));
+    when(passwordEncoder.matches(SAMPLE_PASSWORD, SAMPLE_ENCODED_PASSWORD)).thenReturn(true);
+
+    authService.loginByUsername(SAMPLE_USERNAME, SAMPLE_PASSWORD);
+    authService.loginByEmail(SAMPLE_EMAIL, SAMPLE_PASSWORD);
+
+    verify(userService, times(2)).upgradePasswordHash(sampleUser, SAMPLE_PASSWORD);
+  }
+
+  @Test
+  void loginDoesNotUpgradePasswordHashWhenPasswordDoesNotMatch() {
+    when(userRepository.findByUsername(SAMPLE_USERNAME)).thenReturn(Optional.of(sampleUser));
+    when(passwordEncoder.matches(SAMPLE_WRONG_PASSWORD, SAMPLE_ENCODED_PASSWORD)).thenReturn(false);
+
+    assertThrows(InvalidPasswordException.class,
+        () -> authService.loginByUsername(SAMPLE_USERNAME, SAMPLE_WRONG_PASSWORD));
+
+    verify(userService, never()).upgradePasswordHash(any(), any());
+  }
+
+  @Test
+  void loginSucceedsWhenPasswordHashUpgradeFails() {
+    when(userRepository.findByUsername(SAMPLE_USERNAME)).thenReturn(Optional.of(sampleUser));
+    when(passwordEncoder.matches(SAMPLE_PASSWORD, SAMPLE_ENCODED_PASSWORD)).thenReturn(true);
+    when(jwtService.generateAccessToken(sampleUser)).thenReturn(SAMPLE_ACCESS_TOKEN);
+    doThrow(new QueryTimeoutException("timeout")).when(userService).upgradePasswordHash(sampleUser, SAMPLE_PASSWORD);
+
+    UserRestResponse response = authService.loginByUsername(SAMPLE_USERNAME, SAMPLE_PASSWORD);
+
+    assertThat(response.getAccessToken(), is(SAMPLE_ACCESS_TOKEN));
   }
 
   @Test

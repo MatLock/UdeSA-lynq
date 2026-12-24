@@ -39,7 +39,7 @@ public class UserEntity {
   @Column(name = "username", nullable = false, length = 20)
   private String username;
 
-  @Column(name = "password", nullable = false, length = 60)
+  @Column(name = "password", nullable = false, length = 255)
   private String password;
 
   @Column(name = "creation_date", nullable = false, updatable = false)

@@ -10,7 +10,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
 import java.util.Set;
@@ -45,7 +45,7 @@ class UserServiceTest {
   private UserRepository userRepository;
 
   @Mock
-  private BCryptPasswordEncoder passwordEncoder;
+  private PasswordEncoder passwordEncoder;
 
   @Mock
   private UserEntity savedUserEntity;
@@ -147,5 +147,27 @@ class UserServiceTest {
 
     assertThat(thrown.getMessage(), containsString(USER_NOT_FOUND_REASON_FRAGMENT));
     verify(userRepository, never()).save(any());
+  }
+
+  @Test
+  void upgradePasswordHashReplacesTheVerifiedHashWhenItIsOutdated() {
+    UserEntity user = UserEntity.builder().id(SAMPLE_USER_ID).password(SAMPLE_ENCODED_PASSWORD).build();
+    when(passwordEncoder.upgradeEncoding(SAMPLE_ENCODED_PASSWORD)).thenReturn(true);
+    when(passwordEncoder.encode(SAMPLE_PASSWORD)).thenReturn(SAMPLE_NEW_ENCODED_PASSWORD);
+
+    userService.upgradePasswordHash(user, SAMPLE_PASSWORD);
+
+    verify(userRepository).replacePasswordHash(SAMPLE_USER_ID, SAMPLE_ENCODED_PASSWORD, SAMPLE_NEW_ENCODED_PASSWORD);
+  }
+
+  @Test
+  void upgradePasswordHashDoesNothingWhenHashIsCurrent() {
+    UserEntity user = UserEntity.builder().id(SAMPLE_USER_ID).password(SAMPLE_ENCODED_PASSWORD).build();
+    when(passwordEncoder.upgradeEncoding(SAMPLE_ENCODED_PASSWORD)).thenReturn(false);
+
+    userService.upgradePasswordHash(user, SAMPLE_PASSWORD);
+
+    verify(passwordEncoder, never()).encode(any());
+    verify(userRepository, never()).replacePasswordHash(any(), any(), any());
   }
 }

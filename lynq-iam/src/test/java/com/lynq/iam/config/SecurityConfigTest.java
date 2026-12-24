@@ -8,14 +8,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.DefaultSecurityFilterChain;
 import org.springframework.security.web.SecurityFilterChain;
 
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -40,16 +41,28 @@ class SecurityConfigTest {
   }
 
   @Test
-  void passwordEncoderReturnsNonNullBCryptPasswordEncoder() {
-    BCryptPasswordEncoder encoder = securityConfig.passwordEncoder();
+  void passwordEncoderHashesWithArgon2id() {
+    PasswordEncoder encoder = securityConfig.passwordEncoder();
 
-    assertThat(encoder, is(notNullValue()));
-    assertThat(encoder, is(instanceOf(BCryptPasswordEncoder.class)));
+    String encoded = encoder.encode(SAMPLE_RAW_PASSWORD);
+
+    assertThat(encoded, startsWith("{argon2}$argon2id$"));
+    assertThat(encoder.upgradeEncoding(encoded), is(false));
+  }
+
+  @Test
+  void passwordEncoderVerifiesExistingBCryptHashesAndMarksThemForUpgrade() {
+    PasswordEncoder encoder = securityConfig.passwordEncoder();
+    String existingHash = new BCryptPasswordEncoder().encode(SAMPLE_RAW_PASSWORD);
+
+    assertThat(encoder.matches(SAMPLE_RAW_PASSWORD, existingHash), is(true));
+    assertThat(encoder.matches(DIFFERENT_RAW_PASSWORD, existingHash), is(false));
+    assertThat(encoder.upgradeEncoding(existingHash), is(true));
   }
 
   @Test
   void passwordEncoderEncodesPasswordIntoNonNullNonRawHash() {
-    BCryptPasswordEncoder encoder = securityConfig.passwordEncoder();
+    PasswordEncoder encoder = securityConfig.passwordEncoder();
 
     String encoded = encoder.encode(SAMPLE_RAW_PASSWORD);
 
@@ -59,7 +72,7 @@ class SecurityConfigTest {
 
   @Test
   void passwordEncoderMatchesEncodedPasswordWithOriginalRawPassword() {
-    BCryptPasswordEncoder encoder = securityConfig.passwordEncoder();
+    PasswordEncoder encoder = securityConfig.passwordEncoder();
 
     String encoded = encoder.encode(SAMPLE_RAW_PASSWORD);
 
@@ -68,7 +81,7 @@ class SecurityConfigTest {
 
   @Test
   void passwordEncoderDoesNotMatchEncodedPasswordWithDifferentRawPassword() {
-    BCryptPasswordEncoder encoder = securityConfig.passwordEncoder();
+    PasswordEncoder encoder = securityConfig.passwordEncoder();
 
     String encoded = encoder.encode(SAMPLE_RAW_PASSWORD);
 

@@ -14,7 +14,8 @@ import com.lynq.iam.model.UserEntity;
 import com.lynq.iam.repository.UserRepository;
 import com.lynq.iam.security.RefreshTokenGenerator;
 import lombok.extern.log4j.Log4j2;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.dao.DataAccessException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.regex.Pattern;
@@ -50,13 +51,13 @@ public class AuthService {
 
   private final UserService userService;
   private final UserRepository userRepository;
-  private final BCryptPasswordEncoder passwordEncoder;
+  private final PasswordEncoder passwordEncoder;
   private final JWTService jwtService;
   private final RefreshTokenGenerator refreshTokenGenerator;
   private final RedisService redisService;
 
   public AuthService(UserService userService, UserRepository userRepository,
-                     BCryptPasswordEncoder passwordEncoder, JWTService jwtService,
+                     PasswordEncoder passwordEncoder, JWTService jwtService,
                      RefreshTokenGenerator refreshTokenGenerator, RedisService redisService) {
     this.userService = userService;
     this.userRepository = userRepository;
@@ -95,6 +96,7 @@ public class AuthService {
       log.error("message= Invalid password for username, username={}", username);
       throw new InvalidPasswordException("Invalid username or password");
     }
+    upgradePasswordHash(user, password);
 
     String accessToken = jwtService.generateAccessToken(user);
     String refreshToken = refreshTokenGenerator.generate();
@@ -121,6 +123,7 @@ public class AuthService {
       log.error("message= Invalid password for email, email={}", email);
       throw new InvalidPasswordException("Invalid email or password");
     }
+    upgradePasswordHash(user, password);
 
     String accessToken = jwtService.generateAccessToken(user);
     String refreshToken = refreshTokenGenerator.generate();
@@ -133,6 +136,16 @@ public class AuthService {
         .accessToken(accessToken)
         .refreshToken(refreshToken)
         .build();
+  }
+
+  // The credentials are already verified, so a failure here must not reject the
+  // login: the next one tries again.
+  private void upgradePasswordHash(UserEntity user, String password) {
+    try {
+      userService.upgradePasswordHash(user, password);
+    } catch (DataAccessException e) {
+      log.warn("message= Could not upgrade password hash, userId={}", user.getId(), e);
+    }
   }
 
   @AuditLog

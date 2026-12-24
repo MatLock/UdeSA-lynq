@@ -6,6 +6,7 @@ import com.lynq.iam.controller.request.EmailUserLogin;
 import com.lynq.iam.controller.request.UserUpdatePasswordRequest;
 import com.lynq.iam.controller.request.UsernameLogin;
 import com.lynq.iam.model.Role;
+import com.lynq.iam.model.UserEntity;
 import com.lynq.iam.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.*;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.util.Set;
 import java.util.UUID;
@@ -148,6 +150,24 @@ class IamApplicationTests extends AbstractE2ETest {
 		ResponseEntity<JsonNode> response = postJson(LOGIN_USERNAME_ENDPOINT, loginRequest);
 
 		assertThat(response.getStatusCode(), is(HttpStatus.FORBIDDEN));
+	}
+
+	@Test
+	void loginMigratesBCryptHashToArgon2AndKeepsAcceptingThePassword() {
+		String username = uniqueUsername();
+		registerUser(username, uniqueEmail(), VALID_PASSWORD);
+		UserEntity user = userRepository.findByUsername(username).orElseThrow();
+		user.setPassword(new BCryptPasswordEncoder().encode(VALID_PASSWORD));
+		userRepository.save(user);
+
+		ResponseEntity<JsonNode> first = postJson(LOGIN_USERNAME_ENDPOINT, new UsernameLogin(username, VALID_PASSWORD));
+		String migratedHash = userRepository.findByUsername(username).orElseThrow().getPassword();
+		ResponseEntity<JsonNode> second = postJson(LOGIN_USERNAME_ENDPOINT, new UsernameLogin(username, VALID_PASSWORD));
+
+		assertThat(first.getStatusCode(), is(HttpStatus.OK));
+		assertThat(migratedHash, startsWith("{argon2}"));
+		assertThat(second.getStatusCode(), is(HttpStatus.OK));
+		assertThat(userRepository.findByUsername(username).orElseThrow().getPassword(), is(migratedHash));
 	}
 
 	@Test

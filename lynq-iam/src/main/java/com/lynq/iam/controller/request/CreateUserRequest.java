@@ -22,8 +22,8 @@ public class CreateUserRequest {
   private String username;
 
   @NotBlank
-  @Size(min = 8)
-  @Schema(description = "User password", example = "P@ssw0rd123", minLength = 8)
+  @Size(min = 8, max = 128)
+  @Schema(description = "User password", example = "P@ssw0rd123", minLength = 8, maxLength = 128)
   private String password;
 
   @NotBlank

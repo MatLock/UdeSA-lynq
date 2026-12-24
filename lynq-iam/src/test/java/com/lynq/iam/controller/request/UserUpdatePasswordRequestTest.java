@@ -88,6 +88,14 @@ class UserUpdatePasswordRequestTest {
     assertThat(violationPaths(violations), hasItem(NEW_PASSWORD_FIELD));
   }
 
+  @Test
+  void longNewPasswordProducesViolationOnNewPasswordField() {
+    UserUpdatePasswordRequest request = new UserUpdatePasswordRequest();
+    request.setNewPassword("a".repeat(129));
+
+    assertThat(violationPaths(validator.validate(request)), hasItem(NEW_PASSWORD_FIELD));
+  }
+
   private static Set<String> violationPaths(Set<? extends ConstraintViolation<?>> violations) {
     return violations.stream()
         .map(v -> v.getPropertyPath().toString())

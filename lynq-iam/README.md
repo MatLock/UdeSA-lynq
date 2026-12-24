@@ -37,7 +37,7 @@ It has no public route of its own. The browser's auth calls arrive relayed by `l
 | Web server        | Jetty (Tomcat excluded)                                               |
 | Persistence       | MySQL 9, Hibernate / Spring Data JPA, Liquibase migrations            |
 | Cache / sessions  | Redis 7 (refresh-token store)                                         |
-| Security          | JJWT 0.13 (HMAC-SHA signed access tokens), BCrypt password hashing    |
+| Security          | JJWT 0.13 (HMAC-SHA signed access tokens), Argon2id password hashing  |
 | Validation        | Hibernate Validator, Bean Validation (Jakarta)                        |
 | Docs              | springdoc-openapi (Swagger UI)                                        |
 | Logging           | Log4j2 + SLF4J MDC for per-request correlation IDs                    |
@@ -141,7 +141,7 @@ sequenceDiagram
     Ctrl->>Svc: registerUser(username, password, email, role)
     Svc->>U: createUser(...)
     U->>U: validate uniqueness (username, email)
-    U->>U: BCrypt.encode(password)
+    U->>U: Argon2id.encode(password)
     U->>DB: INSERT user (UUIDv7 id) + user_roles row
     DB-->>U: row persisted
     U-->>Svc: UserEntity
@@ -177,11 +177,14 @@ sequenceDiagram
     else user found
         DB-->>Repo: UserEntity
         Repo-->>Svc: UserEntity
-        Svc->>Svc: BCrypt.matches(input, stored hash)
+        Svc->>Svc: PasswordEncoder.matches(input, stored hash)
         alt password mismatch
             Svc-->>Ctrl: throw InvalidPasswordException
             Ctrl-->>C: 403 "Invalid username/email or password"
         else password ok
+            opt hash is not Argon2id yet
+                Svc->>DB: UPDATE password with an Argon2id hash
+            end
             Svc->>J: generateAccessToken(user)
             Svc->>R: SET refresh:{newToken} = userId (TTL 30d)
             Svc-->>Ctrl: UserRestResponse {accessToken, refreshToken, ...}
@@ -189,6 +192,18 @@ sequenceDiagram
         end
     end
 ```
+
+#### Password hashing
+
+New passwords are hashed with Argon2id. Hashes stored before that are BCrypt: they still verify, and the
+first successful login of each user replaces theirs. `users.password_algorithm` (`ARGON2`, `BCRYPT`) is
+derived from the hash by MySQL and shows how far the migration is:
+
+```sql
+SELECT password_algorithm, COUNT(*) FROM lynq_iam_db.users GROUP BY password_algorithm;
+```
+
+Once no row says `BCRYPT`, the BCrypt encoder in `SecurityConfig` and the column can be removed.
 
 ### 3. Access token refresh
 
